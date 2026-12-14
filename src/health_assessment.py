@@ -132,7 +132,7 @@ def assess_equipment_health(
     if ml_supported:
         basis_summary = (
             f"Status '{status}' determined by combining configurable sensor thresholds "
-            f"with AI4I 2020 ML outputs (Random Forest failure probability + Isolation Forest anomaly signal). "
+            f"with {profile.get('dataset_source', 'domain-calibrated')} ML outputs (Random Forest failure probability + Isolation Forest anomaly signal). "
             "Thresholds are operational configuration rules, not a certified physical degradation metric."
         )
     else:

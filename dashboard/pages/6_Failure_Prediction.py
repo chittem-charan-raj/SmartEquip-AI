@@ -506,7 +506,7 @@ with tab_single:
                 render_kpi_card(
                     "Hydraulic Fluid Power",
                     f"{engineered_vals['Hydraulic_power_W']:.0f} W",
-                    f"?P = {engineered_vals['Pressure_drop_PS1_PS2']:.1f} bar",
+                    f"ΔP = {engineered_vals['Pressure_drop_PS1_PS2']:.1f} bar",
                     tone="info",
                 )
 
