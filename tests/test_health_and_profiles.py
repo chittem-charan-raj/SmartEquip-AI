@@ -13,7 +13,7 @@ def test_all_three_profiles_load_correctly() -> None:
     assert {"industrial_machines", "hydraulic_systems", "bearing_systems"}.issubset(profiles.keys())
     assert profiles["industrial_machines"]["ml_supported"] is True
     assert profiles["hydraulic_systems"]["ml_supported"] is False
-    assert profiles["bearing_systems"]["ml_supported"] is False
+    assert profiles["bearing_systems"]["ml_supported"] is True
 
 
 def test_health_assessment_normal_warning_critical() -> None:

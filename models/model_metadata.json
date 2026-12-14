@@ -1,5 +1,5 @@
 {
-  "trained_at_utc": "2026-12-14 05:54:43 UTC",
+  "trained_at_utc": "2026-12-14 06:29:59 UTC",
   "dataset_validation": {
     "is_valid": true,
     "row_count": 10000,
@@ -1967,6 +1967,97 @@
       "f1_score": 0.2978,
       "roc_auc": 0.9386,
       "pr_auc": 0.4299
+    }
+  },
+  "fault_diagnosis_classifier": {
+    "test_failure_samples": 68,
+    "classes": [
+      "General / Multi-Factor Fault",
+      "Heat Dissipation Failure (HDF)",
+      "Overstrain Failure (OSF)",
+      "Power Failure (PWF)",
+      "Tool Wear Failure (TWF)"
+    ],
+    "accuracy": 0.9265,
+    "macro_f1": 0.8596,
+    "weighted_f1": 0.9277,
+    "classification_report": {
+      "General / Multi-Factor Fault": {
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1-score": 0.5,
+        "support": 4.0
+      },
+      "Heat Dissipation Failure (HDF)": {
+        "precision": 1.0,
+        "recall": 0.9642857142857143,
+        "f1-score": 0.9818181818181818,
+        "support": 28.0
+      },
+      "Overstrain Failure (OSF)": {
+        "precision": 0.8235294117647058,
+        "recall": 0.9333333333333333,
+        "f1-score": 0.875,
+        "support": 15.0
+      },
+      "Power Failure (PWF)": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 12.0
+      },
+      "Tool Wear Failure (TWF)": {
+        "precision": 1.0,
+        "recall": 0.8888888888888888,
+        "f1-score": 0.9411764705882353,
+        "support": 9.0
+      },
+      "accuracy": 0.9264705882352942,
+      "macro avg": {
+        "precision": 0.8647058823529411,
+        "recall": 0.8573015873015872,
+        "f1-score": 0.8595989304812834,
+        "support": 68.0
+      },
+      "weighted avg": {
+        "precision": 0.9316608996539792,
+        "recall": 0.9264705882352942,
+        "f1-score": 0.9277426077382824,
+        "support": 68.0
+      }
+    }
+  },
+  "bearing_pipeline": {
+    "dataset_source": "Synthetic Benchmark Bearing Vibration Telemetry (ISO-10816/20816 calibrated)",
+    "total_samples": 4000,
+    "train_samples": 3200,
+    "test_samples": 800,
+    "feature_names": [
+      "RMS vibration [mm/s]",
+      "Peak-to-peak acceleration [g]",
+      "Bearing housing temperature [K]",
+      "Shaft speed [rpm]",
+      "Kurtosis",
+      "Vibration_energy_proxy",
+      "Impulsiveness_index",
+      "Temp_above_ambient_K"
+    ],
+    "failure_classifier": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "pr_auc": 1.0,
+      "confusion_matrix": {
+        "tn": 736,
+        "fp": 0,
+        "fn": 0,
+        "tp": 64
+      }
+    },
+    "anomaly_detector": {
+      "test_anomaly_rate": 0.08
     }
   }
 }

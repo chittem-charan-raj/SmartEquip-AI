@@ -1,23 +1,25 @@
 {
   "profile_id": "bearing_systems",
-  "display_name": "Bearing Systems (Configurable Template)",
+  "display_name": "Bearing Systems (Vibration & Thermal ML)",
   "category": "Rotating Element Bearings",
-  "description": "Configurable template profile for rolling-element bearings and high-speed shafts. Requires domain-specific bearing vibration dataset before ML models can be enabled.",
-  "ml_supported": false,
-  "dataset_source": null,
-  "unsupported_reason": "No bearing vibration dataset is available. AI4I 2020 machining ML models are NOT applicable to bearing systems and are disabled for this profile.",
+  "description": "Rolling-element bearing and high-speed shaft monitoring powered by calibrated bearing vibration Isolation Forest + Random Forest models.",
+  "ml_supported": true,
+  "dataset_source": "Synthetic Benchmark Bearing Vibration Telemetry (ISO-10816/20816 calibrated)",
+  "unsupported_reason": "",
   "sensor_fields": [
-    {"name": "RMS vibration [mm/s]", "unit": "mm/s", "min": 0.0, "max": 30.0, "default": 1.8},
-    {"name": "Peak acceleration [g]", "unit": "g", "min": 0.0, "max": 20.0, "default": 1.2},
-    {"name": "Bearing temperature [K]", "unit": "K", "min": 280.0, "max": 380.0, "default": 315.0},
-    {"name": "Shaft speed [rpm]", "unit": "rpm", "min": 0.0, "max": 6000.0, "default": 1800.0},
-    {"name": "Acoustic emission [dB]", "unit": "dB", "min": 20.0, "max": 120.0, "default": 58.0}
+    {"name": "RMS vibration [mm/s]", "unit": "mm/s", "min": 0.0, "max": 25.0, "default": 2.1},
+    {"name": "Peak-to-peak acceleration [g]", "unit": "g", "min": 0.0, "max": 30.0, "default": 2.0},
+    {"name": "Bearing housing temperature [K]", "unit": "K", "min": 280.0, "max": 390.0, "default": 316.0},
+    {"name": "Shaft speed [rpm]", "unit": "rpm", "min": 300.0, "max": 6000.0, "default": 1800.0},
+    {"name": "Kurtosis", "unit": "dimensionless", "min": 1.0, "max": 20.0, "default": 3.1}
   ],
   "thresholds": {
     "RMS vibration [mm/s]": {"warning_high": 4.5, "critical_high": 7.1},
-    "Peak acceleration [g]": {"warning_high": 4.0, "critical_high": 8.0},
-    "Bearing temperature [K]": {"warning_high": 343.0, "critical_high": 358.0},
+    "Peak-to-peak acceleration [g]": {"warning_high": 5.0, "critical_high": 9.0},
+    "Bearing housing temperature [K]": {"warning_high": 343.0, "critical_high": 358.0},
     "Shaft speed [rpm]": {"warning_high": 3600.0, "critical_high": 4500.0},
-    "Acoustic emission [dB]": {"warning_high": 80.0, "critical_high": 95.0}
+    "Kurtosis": {"warning_high": 4.5, "critical_high": 6.5},
+    "failure_probability": {"warning_high": 0.35, "critical_high": 0.65},
+    "anomaly_index": {"warning_high": 0.55, "critical_high": 0.78}
   }
 }
