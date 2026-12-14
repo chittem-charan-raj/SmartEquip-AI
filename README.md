@@ -32,9 +32,13 @@ All models use strict leakage-free preprocessing (stripping identifiers and targ
 
 ## Dashboard Preview
 
-| Fleet Overview & Health Distribution | Failure Prediction & Root-Cause Explainability |
+| Fleet Overview Dashboard | Live Telemetry Monitoring |
 | :---: | :---: |
-| ![Fleet Overview](docs/images/overview.png) | ![Failure Prediction](docs/images/prediction.png) |
+| ![Fleet Overview](docs/images/01_overview_dashboard.png) | ![Live Monitoring](docs/images/03_live_monitoring_warning.png) |
+
+| Single-Reading Prediction & Explainability | Model Evaluation & Feature Importance |
+| :---: | :---: |
+| ![Failure Prediction](docs/images/19_failure_prediction_v2_single_result.png) | ![Model Evaluation](docs/images/21_failure_prediction_v2_confusion_feature_imp.png) |
 
 ---
 
