@@ -52,7 +52,7 @@ normal_cnt = sum(1 for e in equipment if e.get("status") == "Normal")
 
 col1, col2, col3, col4, col5 = st.columns(5)
 with col1:
-    render_kpi_card("Registered Equipment", str(total_eq), f"{normal_cnt} Normal", tone="info")
+    render_kpi_card("Registered Equipment", str(total_eq), f"{normal_cnt} Normal ? {not_assessed_cnt} Not Assessed", tone="info")
 with col2:
     render_kpi_card("Warning / Critical", f"{warning_cnt} / {critical_cnt}", "Threshold + ML rules", tone="critical" if critical_cnt else ("warning" if warning_cnt else "normal"))
 with col3:

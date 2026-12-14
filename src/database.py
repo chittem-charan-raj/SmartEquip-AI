@@ -55,7 +55,7 @@ def initialize_database(db_path: Path | None = None, seed_defaults: bool = True)
                 profile_id TEXT NOT NULL,
                 machine_type TEXT NOT NULL DEFAULT 'M',
                 location TEXT NOT NULL DEFAULT 'Plant Floor A',
-                status TEXT NOT NULL DEFAULT 'Normal',
+                status TEXT NOT NULL DEFAULT 'Not Assessed',
                 notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
@@ -232,7 +232,7 @@ def add_equipment(
             """
             INSERT INTO equipment (
                 equipment_code, name, profile_id, machine_type, location, status, notes, created_at
-            ) VALUES (?, ?, ?, ?, ?, 'Normal', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, 'Not Assessed', ?, ?)
             """,
             (code, clean_name, profile_id, machine_type, location.strip(), notes.strip(), utc_now_iso()),
         )

@@ -62,6 +62,7 @@ def test_equipment_crud_and_profile_gating(client: TestClient) -> None:
     assert create_resp.status_code == 201
     created = create_resp.json()
     assert created["equipment_code"] == "CNC-API-99"
+    assert created["status"] == "Not Assessed"
 
     del_resp = client.delete(f"/api/equipment/{created['id']}")
     assert del_resp.status_code == 200
