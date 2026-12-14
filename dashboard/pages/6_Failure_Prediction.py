@@ -259,6 +259,63 @@ with tab_eval:
             st.plotly_chart(plot_feature_importances(rf["feature_importances"]), width="stretch")
 
         st.plotly_chart(plot_roc_and_pr_curves(rf["curves"], rf["roc_auc"], rf["pr_auc"]), width="stretch")
+
+        st.subheader("Model Validation & Baseline Justification")
+        col_bench, col_thresh = st.columns(2)
+
+        with col_bench:
+            baseline = rf.get("baseline_comparison")
+            cv = rf.get("cross_validation")
+            if baseline and cv:
+                bench_df = pd.DataFrame(
+                    [
+                        {
+                            "Evaluation": "Logistic Regression (Test Split)",
+                            "Precision": f"{baseline['precision']:.4f}",
+                            "Recall": f"{baseline['recall']:.4f}",
+                            "F1-Score": f"{baseline['f1_score']:.4f}",
+                            "ROC-AUC": f"{baseline['roc_auc']:.4f}",
+                            "PR-AUC": f"{baseline['pr_auc']:.4f}",
+                        },
+                        {
+                            "Evaluation": "Random Forest (Test Split)",
+                            "Precision": f"{rf['precision']:.4f}",
+                            "Recall": f"{rf['recall']:.4f}",
+                            "F1-Score": f"{rf['f1_score']:.4f}",
+                            "ROC-AUC": f"{rf['roc_auc']:.4f}",
+                            "PR-AUC": f"{rf['pr_auc']:.4f}",
+                        },
+                        {
+                            "Evaluation": f"Random Forest ({cv['n_splits']}-Fold CV Mean ± Std)",
+                            "Precision": f"{cv['precision_mean']:.4f} ± {cv['precision_std']:.4f}",
+                            "Recall": f"{cv['recall_mean']:.4f} ± {cv['recall_std']:.4f}",
+                            "F1-Score": f"{cv['f1_mean']:.4f} ± {cv['f1_std']:.4f}",
+                            "ROC-AUC": f"{cv['roc_auc_mean']:.4f} ± {cv['roc_auc_std']:.4f}",
+                            "PR-AUC": f"{cv['pr_auc_mean']:.4f} ± {cv['pr_auc_std']:.4f}",
+                        },
+                    ]
+                )
+                st.markdown("**Baseline Comparison & Cross-Validation Stability**")
+                st.dataframe(bench_df, width="stretch", hide_index=True)
+
+        with col_thresh:
+            thresh_rows = rf.get("threshold_analysis")
+            if thresh_rows:
+                thresh_df = pd.DataFrame(thresh_rows).rename(
+                    columns={
+                        "threshold": "Threshold",
+                        "precision": "Precision",
+                        "recall": "Recall",
+                        "f1_score": "F1-Score",
+                        "tp": "TP",
+                        "fp": "FP",
+                        "fn": "FN",
+                        "tn": "TN",
+                    }
+                )
+                st.markdown("**Decision Threshold Sensitivity (Test Split)**")
+                st.dataframe(thresh_df, width="stretch", hide_index=True)
+
         st.caption(
             f"Trained on {prep['train_samples']:,} samples (positive rate {prep['train_failure_rate']*100:.2f}%) "
             f"using `class_weight='balanced_subsample'`."
