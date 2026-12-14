@@ -30,6 +30,14 @@ All models use strict leakage-free preprocessing (stripping identifiers and targ
 
 ---
 
+## Dashboard Preview
+
+| Fleet Overview & Health Distribution | Failure Prediction & Root-Cause Explainability |
+| :---: | :---: |
+| ![Fleet Overview](docs/images/overview.png) | ![Failure Prediction](docs/images/prediction.png) |
+
+---
+
 ## Quickstart (Local Setup)
 
     git clone https://github.com/chittem-charan-raj/SmartEquip-AI.git
