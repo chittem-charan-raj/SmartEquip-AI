@@ -1,23 +1,90 @@
 {
   "profile_id": "hydraulic_systems",
-  "display_name": "Hydraulic Systems (Configurable Template)",
+  "display_name": "Hydraulic Systems (UCI ZeMA Test Rig)",
   "category": "Fluid Power & Hydraulics",
-  "description": "Configurable template profile for hydraulic power units, pumps, and actuators. Requires domain-specific hydraulic telemetry dataset before ML models can be enabled.",
-  "ml_supported": false,
-  "dataset_source": null,
-  "unsupported_reason": "No hydraulic telemetry dataset is available. AI4I 2020 milling/machining ML models are NOT applicable to hydraulic systems and are disabled for this profile.",
+  "description": "Condition monitoring profile for multi-actuator hydraulic power units trained on the UCI ZeMA Hydraulic Systems dataset (2,205 cycles across pressure, flow, temperature, vibration, and cooling sensors).",
+  "ml_supported": true,
+  "dataset_source": "UCI Condition Monitoring of Hydraulic Systems (ZeMA gGmbH, 2,205 cycles)",
   "sensor_fields": [
-    {"name": "Pressure [bar]", "unit": "bar", "min": 0.0, "max": 350.0, "default": 180.0},
-    {"name": "Flow rate [L/min]", "unit": "L/min", "min": 0.0, "max": 200.0, "default": 65.0},
-    {"name": "Oil temperature [K]", "unit": "K", "min": 280.0, "max": 360.0, "default": 318.0},
-    {"name": "Pump vibration [mm/s]", "unit": "mm/s", "min": 0.0, "max": 25.0, "default": 2.4},
-    {"name": "Reservoir level [%]", "unit": "%", "min": 0.0, "max": 100.0, "default": 82.0}
+    {
+      "name": "Main pressure PS1 [bar]",
+      "unit": "bar",
+      "min": 120.0,
+      "max": 200.0,
+      "default": 160.5
+    },
+    {
+      "name": "Pump pressure PS2 [bar]",
+      "unit": "bar",
+      "min": 80.0,
+      "max": 160.0,
+      "default": 109.4
+    },
+    {
+      "name": "Motor power EPS1 [W]",
+      "unit": "W",
+      "min": 1800.0,
+      "max": 3200.0,
+      "default": 2495.0
+    },
+    {
+      "name": "Volume flow FS1 [L/min]",
+      "unit": "L/min",
+      "min": 0.0,
+      "max": 15.0,
+      "default": 6.2
+    },
+    {
+      "name": "Oil temperature TS1 [C]",
+      "unit": "C",
+      "min": 30.0,
+      "max": 65.0,
+      "default": 45.4
+    },
+    {
+      "name": "Pump vibration VS1 [mm/s]",
+      "unit": "mm/s",
+      "min": 0.1,
+      "max": 3.0,
+      "default": 0.61
+    },
+    {
+      "name": "Cooling efficiency CE [%]",
+      "unit": "%",
+      "min": 10.0,
+      "max": 60.0,
+      "default": 31.3
+    },
+    {
+      "name": "Cooling power CP [kW]",
+      "unit": "kW",
+      "min": 0.5,
+      "max": 3.5,
+      "default": 1.81
+    }
   ],
   "thresholds": {
-    "Pressure [bar]": {"warning_high": 260.0, "critical_high": 300.0, "warning_low": 90.0, "critical_low": 60.0},
-    "Flow rate [L/min]": {"warning_low": 35.0, "critical_low": 20.0},
-    "Oil temperature [K]": {"warning_high": 335.0, "critical_high": 348.0},
-    "Pump vibration [mm/s]": {"warning_high": 4.5, "critical_high": 7.5},
-    "Reservoir level [%]": {"warning_low": 40.0, "critical_low": 20.0}
+    "Main pressure PS1 [bar]": {
+      "warning_high": 175.0,
+      "critical_high": 185.0,
+      "warning_low": 145.0,
+      "critical_low": 135.0
+    },
+    "Volume flow FS1 [L/min]": {
+      "warning_low": 5.0,
+      "critical_low": 3.5
+    },
+    "Oil temperature TS1 [C]": {
+      "warning_high": 53.0,
+      "critical_high": 58.0
+    },
+    "Pump vibration VS1 [mm/s]": {
+      "warning_high": 0.85,
+      "critical_high": 1.25
+    },
+    "Cooling efficiency CE [%]": {
+      "warning_low": 22.0,
+      "critical_low": 16.0
+    }
   }
 }

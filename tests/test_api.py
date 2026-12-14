@@ -121,15 +121,31 @@ def test_predict_single_industrial_bearing_and_hydraulic_gate(client: TestClient
     assert brg_body["health_status"] == "Critical"
     assert len(brg_body["top_contributors"]) == 4
 
-    # 3. Hydraulic systems must be gated (HTTP 400)
+    # 3. Hydraulic systems real UCI ZeMA ML prediction + component root-cause diagnosis
     hyd_resp = client.post(
         "/api/predict/single",
         json={
             "profile_id": "hydraulic_systems",
-            "sensors": {"Pressure [bar]": 180.0},
+            "equipment_id": 4,
+            "persist": True,
+            "sensors": {
+                "Main pressure PS1 [bar]": 142.0,
+                "Pump pressure PS2 [bar]": 92.0,
+                "Motor power EPS1 [W]": 2890.0,
+                "Volume flow FS1 [L/min]": 3.4,
+                "Oil temperature TS1 [C]": 57.5,
+                "Pump vibration VS1 [mm/s]": 1.15,
+                "Cooling efficiency CE [%]": 17.5,
+                "Cooling power CP [kW]": 2.6,
+            },
         },
     )
-    assert hyd_resp.status_code == 400
+    assert hyd_resp.status_code == 200
+    hyd_body = hyd_resp.json()
+    assert hyd_body["profile_id"] == "hydraulic_systems"
+    assert hyd_body["predicted_failure"] == 1
+    assert len(hyd_body["top_contributors"]) == 4
+    assert hyd_body["root_cause_diagnosis"] is not None
 
 
 def test_batch_predict_and_simulator_and_history_alerts_reports(client: TestClient) -> None:
@@ -153,9 +169,10 @@ def test_batch_predict_and_simulator_and_history_alerts_reports(client: TestClie
     assert sim_brg.status_code == 200
     assert sim_brg.json()["profile_id"] == "bearing_systems"
 
-    # Hydraulic simulator step blocked (id=4)
+    # Hydraulic simulator step (id=4)
     sim_hyd = client.post("/api/simulator/step/4")
-    assert sim_hyd.status_code == 400
+    assert sim_hyd.status_code == 200
+    assert sim_hyd.json()["profile_id"] == "hydraulic_systems"
 
     # History query
     hist_resp = client.get("/api/history?limit=50")
@@ -213,7 +230,9 @@ def test_websocket_telemetry_stream(client: TestClient) -> None:
             assert "failure_probability" in frame
             assert frame["health_status"] in {"Normal", "Warning", "Critical"}
 
-    # Unsupported hydraulic profile (id=4) sends error and closes
+    # Hydraulic profile (id=4) streams live UCI ZeMA telemetry over WebSocket
     with client.websocket_connect("/ws/telemetry/4?interval=0.05") as ws:
-        err = ws.receive_json()
-        assert "error" in err
+        hyd_frame = ws.receive_json()
+        assert hyd_frame["equipment_id"] == 4
+        assert hyd_frame["profile_id"] == "hydraulic_systems"
+        assert "failure_probability" in hyd_frame

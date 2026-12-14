@@ -22,3 +22,6 @@ __pycache__/
 *.log
 *.tmp
 .DS_Store
+
+data/raw/hydraulic/
+data/raw/bearing/
