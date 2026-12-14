@@ -6,7 +6,13 @@ import pandas as pd
 
 from src.anomaly_detection import load_anomaly_model, score_anomalies
 from src.data_loader import load_raw_ai4i_dataset
-from src.failure_prediction import evaluate_failure_classifier, load_failure_model, predict_failures
+from src.failure_prediction import (
+    evaluate_baseline_logistic_regression,
+    evaluate_failure_classifier,
+    load_failure_model,
+    predict_failures,
+    run_cross_validation,
+)
 from src.preprocessing import load_preprocessor, prepare_train_test_splits, transform_for_inference
 
 
@@ -61,3 +67,24 @@ def test_real_test_evaluation_metrics_are_valid() -> None:
     assert 0.0 < metrics["precision"] <= 1.0
     assert 0.0 < metrics["recall"] <= 1.0
     assert metrics["roc_auc"] > 0.90
+    assert len(metrics["threshold_analysis"]) >= 2
+
+
+def test_cross_validation_and_baseline_comparison() -> None:
+    df, _ = load_raw_ai4i_dataset()
+    split = prepare_train_test_splits(df, test_size=0.2, random_state=42, save_processed=False)
+
+    cv_summary = run_cross_validation(split.X_train_transformed, split.y_train, n_splits=3, random_state=42)
+    assert cv_summary["n_splits"] == 3
+    assert cv_summary["f1_mean"] > 0.80
+    assert cv_summary["roc_auc_mean"] > 0.95
+
+    baseline = evaluate_baseline_logistic_regression(
+        split.X_train_transformed,
+        split.y_train,
+        split.X_test_transformed,
+        split.y_test,
+        random_state=42,
+    )
+    assert baseline["f1_score"] > 0.0
+    assert baseline["roc_auc"] > 0.80
