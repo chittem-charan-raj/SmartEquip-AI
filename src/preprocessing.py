@@ -43,6 +43,8 @@ class SplitDataset:
     feature_names: list[str]
     preprocessor: ColumnTransformer
     rows_dropped_for_missing: int = 0
+    train_indices: np.ndarray | None = None
+    test_indices: np.ndarray | None = None
 
 
 def clean_sensor_records(df: pd.DataFrame, require_target: bool = False) -> tuple[pd.DataFrame, int]:
@@ -138,10 +140,12 @@ def prepare_train_test_splits(
         dropped += len(df) - len(cleaned) - dropped
 
     y = cleaned[TARGET_COLUMN].astype(int).to_numpy()
+    row_indices = np.arange(len(cleaned))
 
-    X_train_raw, X_test_raw, y_train, y_test = train_test_split(
+    X_train_raw, X_test_raw, y_train, y_test, train_idx, test_idx = train_test_split(
         featured,
         y,
+        row_indices,
         test_size=test_size,
         random_state=random_state,
         stratify=y,
@@ -168,6 +172,8 @@ def prepare_train_test_splits(
         feature_names=feature_names,
         preprocessor=preprocessor,
         rows_dropped_for_missing=dropped,
+        train_indices=train_idx,
+        test_indices=test_idx,
     )
 
 

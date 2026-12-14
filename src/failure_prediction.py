@@ -24,7 +24,15 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import StratifiedKFold, cross_validate
 
-from src.config import FAILURE_MODEL_PATH, ensure_directories
+from src.config import FAULT_DIAGNOSIS_MODEL_PATH, FAILURE_MODEL_PATH, ensure_directories
+
+ROOT_CAUSE_SUBTYPE_LABELS = {
+    "TWF": "Tool Wear Failure (TWF)",
+    "HDF": "Heat Dissipation Failure (HDF)",
+    "PWF": "Power Failure (PWF)",
+    "OSF": "Overstrain Failure (OSF)",
+}
+GENERAL_FAULT_LABEL = "General / Multi-Factor Fault"
 
 
 def train_failure_classifier(
@@ -246,3 +254,179 @@ def load_failure_model(path: Path | None = None) -> RandomForestClassifier:
             f"Failure prediction model not found at {source}. Run the training pipeline first."
         )
     return joblib.load(source)
+
+
+def derive_root_cause_labels(df_rows: pd.DataFrame) -> np.ndarray:
+    """Map confirmed failure rows to mutually exclusive root-cause failure mode labels.
+
+    Subtype columns (TWF, HDF, PWF, OSF) are used ONLY as target labels for confirmed
+    failure rows during training/evaluation—never as input features.
+    """
+    required = list(ROOT_CAUSE_SUBTYPE_LABELS.keys())
+    missing = [col for col in required if col not in df_rows.columns]
+    if missing:
+        raise ValueError(f"Missing failure subtype column(s) for fault labeling: {', '.join(missing)}")
+
+    labels: list[str] = []
+    for _, row in df_rows[required].iterrows():
+        active = [col for col in required if int(row[col]) == 1]
+        if len(active) == 1:
+            labels.append(ROOT_CAUSE_SUBTYPE_LABELS[active[0]])
+        else:
+            labels.append(GENERAL_FAULT_LABEL)
+    return np.asarray(labels, dtype=object)
+
+
+def train_fault_diagnosis_classifier(
+    X_train_failures: np.ndarray,
+    y_fault_modes: np.ndarray,
+    n_estimators: int = 200,
+    max_depth: int = 12,
+    min_samples_leaf: int = 2,
+    random_state: int = 42,
+) -> RandomForestClassifier:
+    """Train a multi-class Random Forest classifier on confirmed failure rows only."""
+    if len(X_train_failures) == 0:
+        raise ValueError("Cannot train fault diagnosis classifier on zero failure rows.")
+    model = RandomForestClassifier(
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        min_samples_leaf=min_samples_leaf,
+        class_weight="balanced_subsample",
+        random_state=random_state,
+        n_jobs=-1,
+    )
+    model.fit(X_train_failures, y_fault_modes)
+    return model
+
+
+def predict_fault_diagnosis(model: RandomForestClassifier, X: np.ndarray) -> pd.DataFrame:
+    """Predict probable root-cause failure mode and confidence for each row in X."""
+    probs = model.predict_proba(X)
+    best_indices = np.argmax(probs, axis=1)
+    classes = np.asarray(model.classes_, dtype=object)
+    return pd.DataFrame(
+        {
+            "probable_fault_mode": classes[best_indices],
+            "fault_confidence": np.round(probs[np.arange(len(X)), best_indices], 4),
+        }
+    )
+
+
+def diagnose_single_fault(model: RandomForestClassifier, X_row: np.ndarray) -> dict[str, Any]:
+    """Return detailed root-cause diagnosis for a single transformed feature vector."""
+    X_2d = np.atleast_2d(X_row)
+    probs = model.predict_proba(X_2d)[0]
+    best_idx = int(np.argmax(probs))
+    class_probs = {str(cls): round(float(p), 4) for cls, p in zip(model.classes_, probs)}
+    return {
+        "probable_fault_mode": str(model.classes_[best_idx]),
+        "confidence": round(float(probs[best_idx]), 4),
+        "class_probabilities": class_probs,
+    }
+
+
+def evaluate_fault_diagnosis_classifier(
+    model: RandomForestClassifier,
+    X_test_failures: np.ndarray,
+    y_test_fault_modes: np.ndarray,
+) -> dict[str, Any]:
+    """Evaluate multi-class root-cause classifier on confirmed held-out failure rows."""
+    y_pred = model.predict(X_test_failures)
+    cls_report = classification_report(
+        y_test_fault_modes,
+        y_pred,
+        output_dict=True,
+        zero_division=0,
+    )
+    return {
+        "test_failure_samples": int(len(y_test_fault_modes)),
+        "classes": [str(c) for c in model.classes_],
+        "accuracy": round(float(accuracy_score(y_test_fault_modes, y_pred)), 4),
+        "macro_f1": round(float(f1_score(y_test_fault_modes, y_pred, average="macro", zero_division=0)), 4),
+        "weighted_f1": round(float(f1_score(y_test_fault_modes, y_pred, average="weighted", zero_division=0)), 4),
+        "classification_report": cls_report,
+    }
+
+
+def save_fault_diagnosis_model(model: RandomForestClassifier, path: Path | None = None) -> Path:
+    """Save trained multi-class fault diagnosis model via joblib."""
+    ensure_directories()
+    destination = path or FAULT_DIAGNOSIS_MODEL_PATH
+    joblib.dump(model, destination)
+    return destination
+
+
+def load_fault_diagnosis_model(path: Path | None = None) -> RandomForestClassifier:
+    """Load persisted multi-class fault diagnosis model."""
+    source = path or FAULT_DIAGNOSIS_MODEL_PATH
+    if not source.exists():
+        raise FileNotFoundError(
+            f"Fault diagnosis model not found at {source}. Run the training pipeline first."
+        )
+    return joblib.load(source)
+
+
+def explain_single_prediction(
+    model: RandomForestClassifier,
+    X_row: np.ndarray,
+    feature_names: list[str],
+    raw_feature_values: dict[str, float] | None = None,
+    top_k: int = 4,
+    target_class_index: int = 1,
+) -> list[dict[str, Any]]:
+    """Compute deterministic tree-path local feature contributions for a single reading.
+
+    Uses exact decision-path probability deltas across all trees in the Random Forest
+    (Saabas tree-path decomposition), requiring no external C extensions.
+    """
+    X_2d = np.atleast_2d(X_row)
+    if X_2d.shape[0] != 1:
+        raise ValueError("explain_single_prediction expects a single row (shape (1, n_features)).")
+
+    n_features = X_2d.shape[1]
+    if len(feature_names) != n_features:
+        raise ValueError(
+            f"feature_names length ({len(feature_names)}) must match X_row width ({n_features})."
+        )
+
+    total_contributions = np.zeros(n_features, dtype=float)
+    estimators = model.estimators_
+    for tree in estimators:
+        tree_ = tree.tree_
+        node_path = tree.decision_path(X_2d).indices
+        values = tree_.value
+        for pos in range(len(node_path) - 1):
+            parent = int(node_path[pos])
+            child = int(node_path[pos + 1])
+            feat_idx = int(tree_.feature[parent])
+            if feat_idx < 0:
+                continue
+
+            parent_counts = values[parent, 0]
+            child_counts = values[child, 0]
+            parent_sum = float(np.sum(parent_counts))
+            child_sum = float(np.sum(child_counts))
+            p_parent = float(parent_counts[target_class_index] / parent_sum) if parent_sum > 0 else 0.0
+            p_child = float(child_counts[target_class_index] / child_sum) if child_sum > 0 else 0.0
+            total_contributions[feat_idx] += (p_child - p_parent)
+
+    mean_contributions = total_contributions / max(len(estimators), 1)
+    ranked_indices = np.argsort(np.abs(mean_contributions))[::-1][:top_k]
+
+    results: list[dict[str, Any]] = []
+    for idx in ranked_indices:
+        fname = feature_names[int(idx)]
+        display_val = (
+            float(raw_feature_values[fname])
+            if raw_feature_values and fname in raw_feature_values
+            else float(X_2d[0, int(idx)])
+        )
+        results.append(
+            {
+                "feature": fname,
+                "value": round(display_val, 4),
+                "contribution": round(float(mean_contributions[int(idx)]), 5),
+            }
+        )
+    return results

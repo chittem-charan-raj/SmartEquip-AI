@@ -17,8 +17,13 @@ SAMPLE_DATASET_PATH = SAMPLE_DATA_DIR / "ai4i2020_sample.csv"
 MODELS_DIR = PROJECT_ROOT / "models"
 ANOMALY_MODEL_PATH = MODELS_DIR / "isolation_forest.joblib"
 FAILURE_MODEL_PATH = MODELS_DIR / "random_forest_failure.joblib"
+FAULT_DIAGNOSIS_MODEL_PATH = MODELS_DIR / "fault_diagnosis_rf.joblib"
 PREPROCESSOR_PATH = MODELS_DIR / "feature_preprocessor.joblib"
 MODEL_METADATA_PATH = MODELS_DIR / "model_metadata.json"
+
+BEARING_RF_MODEL_PATH = MODELS_DIR / "bearing_rf.joblib"
+BEARING_ISO_MODEL_PATH = MODELS_DIR / "bearing_iso.joblib"
+BEARING_PREPROCESSOR_PATH = MODELS_DIR / "bearing_preprocessor.joblib"
 
 PROFILES_DIR = PROJECT_ROOT / "equipment_profiles"
 DATABASE_DIR = PROJECT_ROOT / "database"
