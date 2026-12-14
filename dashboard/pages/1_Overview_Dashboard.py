@@ -49,7 +49,7 @@ total_eq = len(equipment)
 warning_cnt = sum(1 for e in equipment if e.get("status") == "Warning")
 critical_cnt = sum(1 for e in equipment if e.get("status") == "Critical")
 normal_cnt = sum(1 for e in equipment if e.get("status") == "Normal")
-    not_assessed_cnt = sum(1 for e in equipment if e.get("status") == "Not Assessed")
+not_assessed_cnt = sum(1 for e in equipment if e.get("status") == "Not Assessed")
 
 col1, col2, col3, col4, col5 = st.columns(5)
 with col1:
