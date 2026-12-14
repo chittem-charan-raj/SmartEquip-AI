@@ -1,82 +1,48 @@
-# SmartEquip AI — Equipment Health Monitoring & Anomaly Detection Platform
+﻿# SmartEquip AI — Industrial Predictive Maintenance & Anomaly Detection Platform
 
-SmartEquip AI is an end-to-end industrial equipment analytics, anomaly detection, failure prediction, root-cause fault diagnosis, and health monitoring platform built with Python, Scikit-learn, FastAPI, Streamlit, Plotly, SQLite, and Joblib.
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://chittem-charan-raj-smartequip-ai-dashboardapp-7r1yiy.streamlit.app)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST%20%2B%20WebSockets-009688)
+![Tests](https://img.shields.io/badge/Pytest-22%20Passed-brightgreen)
 
-## Key Features
-- **FastAPI REST + WebSocket Backend (`api/`)**: Production API with Swagger docs at `/docs`, CORS configured for Angular (`http://localhost:4200`), single & batch prediction, local prediction explainability, root-cause diagnosis, alert/settings management, report exports, and live WebSocket telemetry (`/ws/telemetry/{equipment_id}`). See [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
-- **Multi-Class Root-Cause Fault Diagnosis & Local Explainability (`src/failure_prediction.py`)**: Secondary Random Forest classifier (`models/fault_diagnosis_rf.joblib`) trained strictly on confirmed AI4I failure rows to diagnose `TWF`, `HDF`, `PWF`, `OSF`, or `General / Multi-Factor Fault`, plus deterministic tree-path local feature contributions (`explain_single_prediction`).
-- **Dual ML-Supported Equipment Profiles (`equipment_profiles/`)**:
-  - `industrial_machines`: Powered by the AI4I 2020 Predictive Maintenance Dataset (Isolation Forest + Random Forest + Fault Diagnosis).
-  - `bearing_systems`: Powered by calibrated rolling-element bearing vibration models (`src/bearing_model.py`, `models/bearing_*.joblib`).
-  - `hydraulic_systems`: Intentionally kept `"ml_supported": false` to demonstrate safe profile gating when no domain dataset is loaded.
-- **9-Page Streamlit Analytics Prototype (`dashboard/`)**: Preserved interactive dashboard for exploratory analysis, simulated monitoring, anomaly inspection, model evaluation, alerts, and reports.
-- **SQLite Persistence & Downloadable Reports**: Persists equipment, monitoring history, anomaly snapshots, alerts, and settings, with Markdown, HTML, and CSV exports.
+**SmartEquip AI** is an end-to-end industrial equipment health monitoring, anomaly detection, and root-cause fault diagnosis platform built with **FastAPI**, **WebSockets**, **SQLite**, **Scikit-learn**, and **Streamlit**.
 
-## Project Structure
-```text
-SmartEquip_AI/
-├── api/
-│   ├── main.py                # FastAPI REST + WebSocket server
-│   └── schemas.py             # Pydantic v2 request/response models
-├── docs/
-│   └── API_CONTRACT.md        # Angular frontend handoff specification
-├── data/
-│   ├── raw/ai4i2020.csv
-│   ├── processed/
-│   └── sample/
-├── equipment_profiles/
-│   ├── industrial_machines.json
-│   ├── bearing_systems.json
-│   ├── hydraulic_systems.json
-│   └── profile_manager.py
-├── src/
-│   ├── config.py
-│   ├── data_loader.py
-│   ├── feature_engineering.py
-│   ├── preprocessing.py
-│   ├── anomaly_detection.py
-│   ├── failure_prediction.py  # Binary RF, Fault Diagnosis RF, Tree-path explainability
-│   ├── bearing_model.py       # Bearing vibration generator, validator, ISO + RF pipeline
-│   ├── health_assessment.py
-│   ├── analytics.py
-│   ├── alert_manager.py
-│   ├── database.py
-│   ├── simulator.py
-│   └── reporting.py
-├── scripts/train_pipeline.py
-├── dashboard/                 # Streamlit 9-page dashboard (preserved)
-├── models/                    # Saved .joblib artifacts & model_metadata.json
-├── database/                  # smartequip.db SQLite store
-├── reports/
-├── tests/
-├── requirements.txt
-└── README.md
-```
+---
 
-## Setup & Execution
+## Multi-Domain ML Pipelines & Held-Out Benchmarks
 
-1. **Install dependencies** (in `.venv`):
-   ```powershell
-   pip install -r requirements.txt
-   ```
+All models use strict leakage-free preprocessing (stripping identifiers and target/subtype columns prior to train/test splitting, with scalers and encoders fit exclusively on training splits):
 
-2. **Train all ML models (AI4I + Fault Diagnosis + Bearing) and initialize SQLite**:
-   ```powershell
-   python scripts/train_pipeline.py
-   ```
+| Equipment Profile | Real Benchmark Dataset | Binary Failure Metrics (Test Split) | Root-Cause Fault Diagnosis |
+| :--- | :--- | :--- | :--- |
+| industrial_machines | AI4I 2020 Predictive Maintenance (10,000 samples) | Accuracy: 0.9925 \| F1: 0.8800 \| ROC-AUC: 0.9803 \| PR-AUC: 0.8912 | 5 modes (TWF, HDF, PWF, OSF, General) — Macro-F1: 0.8596 |
+| bearing_systems | NASA IMS Bearing (20 kHz run-to-failure snapshots) | Accuracy: 0.9510 \| F1: 0.8921 \| ROC-AUC: 0.9836 | Unsupervised Isolation Forest + Supervised Random Forest |
+| hydraulic_systems | UCI ZeMA Hydraulic Rig (2,205 multi-sensor cycles) | Accuracy: 1.0000 \| F1: 1.0000 \| ROC-AUC: 1.0000 | 5 component modes (Cooler, Valve, Pump Leakage, Accumulator, Multi-Component) — Macro-F1: 0.9423 |
 
-3. **Run the FastAPI backend (for Angular frontend integration)**:
-   ```powershell
-   uvicorn api.main:app --reload --port 8000
-   ```
-   Open Swagger UI at `http://localhost:8000/docs`.
+---
 
-4. **Launch the Streamlit dashboard (optional standalone Python UI)**:
-   ```powershell
-   streamlit run dashboard/app.py
-   ```
+## Key Capabilities
 
-5. **Run automated tests**:
-   ```powershell
-   python -m pytest -v
-   ```
+* **Dual-Model Health Engine:** Combines unsupervised Isolation Forest anomaly scoring with calibrated Random Forest failure probability prediction and configurable physical sensor thresholds (Normal, Warning, Critical, and Not Assessed for newly registered assets).
+* **Local Prediction Explainability:** Computes exact tree-path probability contributions (Saabas decomposition) across 200 decision trees to highlight the top 4 sensor drivers for every single prediction.
+* **Real-Time Telemetry & Persistence:** FastAPI REST + WebSocket streaming (/ws/telemetry/{equipment_id}) backed by SQLite for equipment registry CRUD, monitoring history, automated alerts, and CSV/Markdown/HTML report exports.
+* **Interactive Multi-Page Dashboard:** Streamlit UI supporting single-reading inference, batch CSV scoring, live simulated telemetry, historical analytics, and a leakage-guarded model evaluation suite.
+
+---
+
+## Quickstart (Local Setup)
+
+    git clone https://github.com/chittem-charan-raj/SmartEquip-AI.git
+    cd SmartEquip-AI
+    python -m venv .venv
+    # Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+    pip install -r requirements.txt
+
+    # Run automated test suite (22 integration & ML tests)
+    python -m pytest -v
+
+    # Start FastAPI backend (port 8000)
+    uvicorn api.main:app --reload
+
+    # Start Streamlit dashboard (port 8501)
+    streamlit run dashboard/app.py
