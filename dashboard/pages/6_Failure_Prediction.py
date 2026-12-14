@@ -47,6 +47,13 @@ from src.failure_prediction import (  # noqa: E402
     predict_fault_diagnosis,
 )
 from src.health_assessment import assess_equipment_health  # noqa: E402
+from src.hydraulic_model import (  # noqa: E402
+    HYDRAULIC_RAW_FEATURES,
+    load_hydraulic_artifacts,
+    load_or_build_hydraulic_dataset,
+    score_hydraulic_readings,
+    validate_hydraulic_dataframe,
+)
 from src.preprocessing import extract_feature_names, load_preprocessor, transform_for_inference  # noqa: E402
 
 
@@ -411,6 +418,147 @@ with tab_single:
                 )
                 st.success("Bearing prediction and health assessment persisted to SQLite.")
 
+    elif profile_id == "hydraulic_systems":
+        with st.form("single_hydraulic_prediction_form"):
+            h1, h2, h3, h4 = st.columns(4)
+            with h1:
+                ps1 = st.number_input("Main pressure PS1 [bar]", 100.0, 220.0, 160.5, 0.5)
+                ps2 = st.number_input("Pump pressure PS2 [bar]", 60.0, 180.0, 109.4, 0.5)
+            with h2:
+                eps1 = st.number_input("Motor power EPS1 [W]", 1500.0, 3500.0, 2495.0, 10.0)
+                fs1 = st.number_input("Volume flow FS1 [L/min]", 0.0, 20.0, 6.2, 0.1)
+            with h3:
+                ts1 = st.number_input("Oil temperature TS1 [C]", 25.0, 75.0, 45.4, 0.2)
+                vs1 = st.number_input("Pump vibration VS1 [mm/s]", 0.0, 5.0, 0.61, 0.02)
+            with h4:
+                ce = st.number_input("Cooling efficiency CE [%]", 5.0, 70.0, 31.3, 0.5)
+                cp = st.number_input("Cooling power CP [kW]", 0.2, 4.5, 1.81, 0.05)
+            save_to_db = st.checkbox("Log this hydraulic assessment to SQLite", value=True)
+            run_hyd_pred = st.form_submit_button("Predict Hydraulic Health & Fault Mode", type="primary")
+
+        if run_hyd_pred:
+            row_df = pd.DataFrame(
+                [
+                    {
+                        "Main pressure PS1 [bar]": ps1,
+                        "Pump pressure PS2 [bar]": ps2,
+                        "Motor power EPS1 [W]": eps1,
+                        "Volume flow FS1 [L/min]": fs1,
+                        "Oil temperature TS1 [C]": ts1,
+                        "Pump vibration VS1 [mm/s]": vs1,
+                        "Cooling efficiency CE [%]": ce,
+                        "Cooling power CP [kW]": cp,
+                    }
+                ]
+            )
+            featured_df, X_mat, feature_names, anom_df, fail_df, fault_df = score_hydraulic_readings(
+                row_df, threshold=prob_threshold
+            )
+            _, _, hyd_rf, hyd_fault_rf = load_hydraulic_artifacts()
+
+            fail_res = fail_df.iloc[0]
+            anom_res = anom_df.iloc[0]
+            feat_row = featured_df.iloc[0]
+            sensor_vals = {col: float(feat_row[col]) for col in HYDRAULIC_RAW_FEATURES}
+            engineered_vals = {
+                "Pressure_drop_PS1_PS2": float(feat_row["Pressure_drop_PS1_PS2"]),
+                "Hydraulic_power_W": float(feat_row["Hydraulic_power_W"]),
+                "Volumetric_efficiency_proxy": float(feat_row["Volumetric_efficiency_proxy"]),
+                "Thermal_cooling_ratio": float(feat_row["Thermal_cooling_ratio"]),
+            }
+            fail_prob = float(fail_res["failure_probability"])
+            top_contributors = explain_single_prediction(
+                hyd_rf,
+                X_mat,
+                feature_names=feature_names,
+                raw_feature_values={**sensor_vals, **engineered_vals},
+                top_k=4,
+            )
+            diagnosis = diagnose_single_fault(hyd_fault_rf, X_mat) if fail_prob >= prob_threshold else None
+            assessment = assess_equipment_health(
+                sensor_values=sensor_vals,
+                profile=selected_profile,
+                failure_probability=fail_prob,
+                anomaly_index=float(anom_res["anomaly_index"]),
+                is_anomaly=bool(anom_res["is_anomaly"]),
+                decision_score=float(anom_res["decision_score"]),
+            )
+
+            k1, k2, k3, k4 = st.columns(4)
+            with k1:
+                render_kpi_card(
+                    "Hydraulic Degradation Prob.",
+                    f"{fail_prob*100:.2f}%",
+                    f"Threshold: {prob_threshold:.2f} -> {fail_res['prediction_label']}",
+                    tone="critical" if fail_res["predicted_failure"] else "normal",
+                )
+            with k2:
+                tone = "critical" if assessment.status == "Critical" else ("warning" if assessment.status == "Warning" else "normal")
+                render_kpi_card("Health Status", assessment.status, "UCI ZeMA thresholds + ML", tone=tone)
+            with k3:
+                render_kpi_card(
+                    "Anomaly Signal",
+                    str(anom_res["anomaly_label"]),
+                    f"Decision score: {anom_res['decision_score']:.4f}",
+                    tone="warning" if anom_res["is_anomaly"] else "normal",
+                )
+            with k4:
+                render_kpi_card(
+                    "Hydraulic Fluid Power",
+                    f"{engineered_vals['Hydraulic_power_W']:.0f} W",
+                    f"?P = {engineered_vals['Pressure_drop_PS1_PS2']:.1f} bar",
+                    tone="info",
+                )
+
+            if diagnosis is not None:
+                st.markdown(
+                    f"**Probable Hydraulic Component Fault:** {status_badge_html('Critical')} &nbsp; "
+                    f"**{diagnosis['probable_fault_mode']}** "
+                    f"(Confidence: `{diagnosis['confidence']*100:.1f}%`)",
+                    unsafe_allow_html=True,
+                )
+
+            st.markdown(f"**Health Basis:** {status_badge_html(assessment.status)} &nbsp; {assessment.basis_summary}", unsafe_allow_html=True)
+            for reason in assessment.reasons:
+                st.markdown(f"- {reason}")
+
+            st.markdown("---")
+            st.subheader("Local Prediction Explainability")
+            exp_left, exp_right = st.columns([1.3, 1.0])
+            with exp_left:
+                st.plotly_chart(_plot_local_contributions(top_contributors), width="stretch")
+            with exp_right:
+                st.markdown("**Top 4 Feature Drivers**")
+                st.dataframe(pd.DataFrame(top_contributors), width="stretch", hide_index=True)
+
+            if save_to_db:
+                insert_monitoring_record(
+                    int(selected_eq["id"]),
+                    {
+                        "process_temp_k": sensor_vals["Oil temperature TS1 [C]"] + 273.15,
+                        "is_anomaly": bool(anom_res["is_anomaly"]),
+                        "anomaly_index": float(anom_res["anomaly_index"]),
+                        "decision_score": float(anom_res["decision_score"]),
+                        "failure_probability": fail_prob,
+                        "predicted_failure": int(fail_res["predicted_failure"]),
+                        "health_status": assessment.status,
+                        "assessment_basis": assessment.basis_summary,
+                        "is_simulated": False,
+                    },
+                )
+                process_assessment_alerts(
+                    equipment=selected_eq,
+                    assessment=assessment,
+                    sensor_values=sensor_vals,
+                    is_anomaly=bool(anom_res["is_anomaly"]),
+                    decision_score=float(anom_res["decision_score"]),
+                    anomaly_index=float(anom_res["anomaly_index"]),
+                    failure_probability=fail_prob,
+                    is_simulated=False,
+                    auto_generate=True,
+                )
+                st.success("Hydraulic prediction and health assessment persisted to SQLite.")
+
 with tab_batch:
     if profile_id == "industrial_machines":
         batch_source = st.radio(
@@ -458,7 +606,7 @@ with tab_batch:
                     file_name="smartequip_failure_predictions.csv",
                     mime="text/csv",
                 )
-    else:
+    elif profile_id == "bearing_systems":
         batch_source = st.radio(
             "Bearing Batch Input",
             ["Benchmark Bearing Sample (100 rows)", "Upload Custom Bearing CSV"],
@@ -493,6 +641,46 @@ with tab_batch:
                     "Download Bearing Predictions CSV",
                     data=scored.to_csv(index=False).encode("utf-8"),
                     file_name="smartequip_bearing_predictions.csv",
+                    mime="text/csv",
+                )
+    else:
+        batch_source = st.radio(
+            "Hydraulic Batch Input",
+            ["UCI ZeMA Hydraulic Sample (100 cycles)", "Upload Custom Hydraulic CSV"],
+            horizontal=True,
+        )
+        batch_df = None
+        if batch_source.startswith("UCI"):
+            batch_df = load_or_build_hydraulic_dataset(random_state=42)[HYDRAULIC_RAW_FEATURES].head(100)
+        else:
+            up_file = st.file_uploader("Upload Hydraulic CSV", type=["csv"], key="hyd_batch_csv")
+            if up_file is not None:
+                batch_df = load_csv(up_file)
+
+        if batch_df is not None:
+            errors = validate_hydraulic_dataframe(batch_df, require_target=False)
+            if errors:
+                st.error("Validation error: " + "; ".join(errors))
+            else:
+                featured_df, _, _, anom_df, fail_df, fault_df = score_hydraulic_readings(
+                    batch_df, threshold=prob_threshold
+                )
+                scored = pd.concat(
+                    [
+                        featured_df.reset_index(drop=True),
+                        anom_df[["anomaly_label", "anomaly_index"]].reset_index(drop=True),
+                        fail_df.reset_index(drop=True),
+                        fault_df.reset_index(drop=True),
+                    ],
+                    axis=1,
+                )
+                n_risk = int(scored["predicted_failure"].sum())
+                st.info(f"Evaluated {len(scored):,} hydraulic cycles: **{n_risk:,} Degradation / Failure Risk** predictions.")
+                st.dataframe(scored.sort_values("failure_probability", ascending=False), width="stretch", hide_index=True)
+                st.download_button(
+                    "Download Hydraulic Predictions CSV",
+                    data=scored.to_csv(index=False).encode("utf-8"),
+                    file_name="smartequip_hydraulic_predictions.csv",
                     mime="text/csv",
                 )
 
@@ -667,6 +855,23 @@ with tab_eval:
                 st.dataframe(brg_summary_df, width="stretch", hide_index=True)
             else:
                 st.info("Bearing pipeline metrics not available. Re-run `python scripts/train_pipeline.py`.")
+
+
+        st.markdown("---")
+        st.subheader("Hydraulic Systems ML Benchmark (UCI ZeMA Dataset)")
+        hyd_meta = metadata.get("hydraulic_pipeline")
+        if hyd_meta and "failure_classifier" in hyd_meta:
+            hyd_rf = hyd_meta["failure_classifier"]
+            hyd_diag = hyd_meta.get("fault_diagnosis_classifier", {})
+            h1, h2, h3, h4 = st.columns(4)
+            with h1:
+                render_kpi_card("Hydraulic RF Accuracy", f"{hyd_rf['accuracy']:.4f}", f"{hyd_meta['test_samples']} test cycles", tone="normal")
+            with h2:
+                render_kpi_card("Hydraulic F1 / ROC-AUC", f"{hyd_rf['f1_score']:.4f} / {hyd_rf['roc_auc']:.4f}", f"PR-AUC: {hyd_rf['pr_auc']:.4f}", tone="info")
+            with h3:
+                render_kpi_card("Component Diagnosis Macro-F1", f"{hyd_diag.get('macro_f1', 0.0):.4f}", f"{len(hyd_diag.get('classes', []))} fault modes", tone="info")
+            with h4:
+                render_kpi_card("Test Anomaly Rate", f"{hyd_meta.get('anomaly_detector', {}).get('test_anomaly_rate', 0.0)*100:.2f}%", "Isolation Forest", tone="warning")
 
         st.caption(
             f"AI4I model trained on {prep['train_samples']:,} samples (positive rate {prep['train_failure_rate']*100:.2f}%) "

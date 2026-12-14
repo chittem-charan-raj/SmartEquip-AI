@@ -38,6 +38,10 @@ from src.bearing_model import (
     validate_bearing_dataframe,
 )
 from src.config import (
+    HYDRAULIC_FAULT_DIAGNOSIS_MODEL_PATH,
+    HYDRAULIC_ISO_MODEL_PATH,
+    HYDRAULIC_PREPROCESSOR_PATH,
+    HYDRAULIC_RF_MODEL_PATH,
     ANOMALY_MODEL_PATH,
     BEARING_ISO_MODEL_PATH,
     BEARING_PREPROCESSOR_PATH,
@@ -75,6 +79,13 @@ from src.failure_prediction import (
     predict_failures,
 )
 from src.health_assessment import assess_equipment_health
+from src.hydraulic_model import (
+    HYDRAULIC_RAW_FEATURES,
+    load_hydraulic_artifacts,
+    load_or_build_hydraulic_dataset,
+    score_hydraulic_readings,
+    validate_hydraulic_dataframe,
+)
 from src.preprocessing import extract_feature_names, load_preprocessor, transform_for_inference
 from src.reporting import (
     generate_html_report,
@@ -286,6 +297,76 @@ def _evaluate_single_bearing(
     }
 
 
+
+def _evaluate_single_hydraulic(
+    sensors: dict[str, Any],
+    profile: dict[str, Any],
+    threshold: float,
+    custom_thresholds: dict[str, dict[str, float]],
+) -> dict[str, Any]:
+    row_df = pd.DataFrame([sensors])
+    errors = validate_hydraulic_dataframe(row_df, require_target=False)
+    if errors:
+        raise HTTPException(status_code=422, detail="; ".join(errors))
+
+    featured_df, X_mat, feature_names, anom_df, fail_df, fault_df = score_hydraulic_readings(
+        row_df, threshold=threshold
+    )
+    _, _, hyd_rf, hyd_fault_rf = load_hydraulic_artifacts()
+
+    anom_row = anom_df.iloc[0]
+    fail_row = fail_df.iloc[0]
+    feat_row = featured_df.iloc[0]
+
+    sensor_values = {col: float(feat_row[col]) for col in HYDRAULIC_RAW_FEATURES}
+    engineered = {
+        "Pressure_drop_PS1_PS2": round(float(feat_row["Pressure_drop_PS1_PS2"]), 4),
+        "Hydraulic_power_W": round(float(feat_row["Hydraulic_power_W"]), 4),
+        "Volumetric_efficiency_proxy": round(float(feat_row["Volumetric_efficiency_proxy"]), 6),
+        "Thermal_cooling_ratio": round(float(feat_row["Thermal_cooling_ratio"]), 4),
+    }
+    raw_display_map = {**sensor_values, **engineered}
+    top_contributors = explain_single_prediction(
+        hyd_rf,
+        X_mat,
+        feature_names=feature_names,
+        raw_feature_values=raw_display_map,
+        top_k=4,
+    )
+
+    fail_prob = float(fail_row["failure_probability"])
+    pred_fail = int(fail_row["predicted_failure"])
+    diagnosis = diagnose_single_fault(hyd_fault_rf, X_mat) if fail_prob >= threshold else None
+
+    assessment = assess_equipment_health(
+        sensor_values=sensor_values,
+        profile=profile,
+        failure_probability=fail_prob,
+        anomaly_index=float(anom_row["anomaly_index"]),
+        is_anomaly=bool(anom_row["is_anomaly"]),
+        decision_score=float(anom_row["decision_score"]),
+        custom_thresholds=custom_thresholds,
+    )
+
+    return {
+        "sensor_values": sensor_values,
+        "engineered_features": engineered,
+        "is_anomaly": bool(anom_row["is_anomaly"]),
+        "anomaly_label": str(anom_row["anomaly_label"]),
+        "decision_score": float(anom_row["decision_score"]),
+        "anomaly_index": float(anom_row["anomaly_index"]),
+        "failure_probability": fail_prob,
+        "predicted_failure": pred_fail,
+        "prediction_label": str(fail_row["prediction_label"]),
+        "health_status": assessment.status,
+        "health_reasons": assessment.reasons,
+        "assessment_basis": assessment.basis_summary,
+        "assessment": assessment,
+        "root_cause_diagnosis": diagnosis,
+        "top_contributors": top_contributors,
+    }
+
+
 def _persist_evaluation(
     equipment: dict[str, Any],
     profile_id: str,
@@ -314,10 +395,23 @@ def _persist_evaluation(
             "assessment_basis": eval_result["assessment_basis"],
             "is_simulated": is_simulated,
         }
-    else:
+    elif profile_id == "bearing_systems":
         record_payload = {
             "process_temp_k": sensors.get("Bearing housing temperature [K]"),
             "rotational_speed_rpm": sensors.get("Shaft speed [rpm]"),
+            "is_anomaly": eval_result["is_anomaly"],
+            "anomaly_index": eval_result["anomaly_index"],
+            "decision_score": eval_result["decision_score"],
+            "failure_probability": eval_result["failure_probability"],
+            "predicted_failure": eval_result["predicted_failure"],
+            "health_status": eval_result["health_status"],
+            "assessment_basis": eval_result["assessment_basis"],
+            "is_simulated": is_simulated,
+        }
+    else:
+        oil_c = sensors.get("Oil temperature TS1 [C]")
+        record_payload = {
+            "process_temp_k": (float(oil_c) + 273.15) if oil_c is not None else None,
             "is_anomaly": eval_result["is_anomaly"],
             "anomaly_index": eval_result["anomaly_index"],
             "decision_score": eval_result["decision_score"],
@@ -413,21 +507,31 @@ def _execute_simulator_step(equipment_id: int) -> SimulatorStepResponse:
             alert_info=step_res["alert_info"],
         )
 
-    # Bearing systems simulated telemetry stream
-    bearing_stream = generate_bearing_dataset(n_samples=300, fault_ratio=0.15, random_state=42)
-    row_dict = bearing_stream.iloc[cursor % len(bearing_stream)][BEARING_RAW_FEATURES].to_dict()
-    app.state.sim_cursors[equipment_id] = (cursor + 1) % len(bearing_stream)
-
     auto_alerts = settings.get("auto_generate_alerts", "true").lower() == "true"
-    eval_res = _evaluate_single_bearing(
-        row_dict,
-        profile=profile,
-        threshold=prob_threshold,
-        custom_thresholds=_custom_thresholds_from_settings(settings),
-    )
+    if equipment["profile_id"] == "bearing_systems":
+        bearing_stream = generate_bearing_dataset(n_samples=300, fault_ratio=0.15, random_state=42)
+        row_dict = bearing_stream.iloc[cursor % len(bearing_stream)][BEARING_RAW_FEATURES].to_dict()
+        app.state.sim_cursors[equipment_id] = (cursor + 1) % len(bearing_stream)
+        eval_res = _evaluate_single_bearing(
+            row_dict,
+            profile=profile,
+            threshold=prob_threshold,
+            custom_thresholds=_custom_thresholds_from_settings(settings),
+        )
+    else:
+        hyd_stream = load_or_build_hydraulic_dataset(random_state=42)
+        row_dict = hyd_stream.iloc[cursor % len(hyd_stream)][HYDRAULIC_RAW_FEATURES].to_dict()
+        app.state.sim_cursors[equipment_id] = (cursor + 1) % len(hyd_stream)
+        eval_res = _evaluate_single_hydraulic(
+            row_dict,
+            profile=profile,
+            threshold=prob_threshold,
+            custom_thresholds=_custom_thresholds_from_settings(settings),
+        )
+
     history_id, alert_info = _persist_evaluation(
         equipment=equipment,
-        profile_id="bearing_systems",
+        profile_id=str(equipment["profile_id"]),
         eval_result=eval_res,
         is_simulated=True,
         auto_alerts=auto_alerts,
@@ -449,7 +553,7 @@ def _execute_simulator_step(equipment_id: int) -> SimulatorStepResponse:
         health_status=eval_res["health_status"],
         health_reasons=eval_res["health_reasons"],
         basis_summary=eval_res["assessment_basis"],
-        root_cause_diagnosis=None,
+        root_cause_diagnosis=eval_res["root_cause_diagnosis"],
         top_contributors=eval_res["top_contributors"],
         alert_info=alert_info,
     )
@@ -475,6 +579,10 @@ def health_check() -> HealthResponse:
         "bearing_preprocessor": BEARING_PREPROCESSOR_PATH.exists(),
         "bearing_isolation_forest": BEARING_ISO_MODEL_PATH.exists(),
         "bearing_random_forest": BEARING_RF_MODEL_PATH.exists(),
+        "hydraulic_preprocessor": HYDRAULIC_PREPROCESSOR_PATH.exists(),
+        "hydraulic_isolation_forest": HYDRAULIC_ISO_MODEL_PATH.exists(),
+        "hydraulic_random_forest": HYDRAULIC_RF_MODEL_PATH.exists(),
+        "hydraulic_fault_diagnosis_rf": HYDRAULIC_FAULT_DIAGNOSIS_MODEL_PATH.exists(),
         "model_metadata": MODEL_METADATA_PATH.exists(),
     }
     profiles = list(load_all_profiles().keys())
@@ -596,6 +704,8 @@ def predict_single(payload: SinglePredictRequest) -> SinglePredictResponse:
         eval_res = _evaluate_single_industrial(payload.sensors, profile, threshold, custom_thresholds)
     elif profile_id == "bearing_systems":
         eval_res = _evaluate_single_bearing(payload.sensors, profile, threshold, custom_thresholds)
+    elif profile_id == "hydraulic_systems":
+        eval_res = _evaluate_single_hydraulic(payload.sensors, profile, threshold, custom_thresholds)
     else:
         raise HTTPException(status_code=400, detail=f"No ML pipeline registered for profile '{profile_id}'.")
 
@@ -724,7 +834,7 @@ async def predict_batch(
                     "health_status": assessment.status,
                 }
             )
-    else:
+    elif profile_id == "bearing_systems":
         errors = validate_bearing_dataframe(df, require_target=False)
         if errors:
             raise HTTPException(status_code=422, detail="; ".join(errors))
@@ -761,6 +871,52 @@ async def predict_batch(
                     "predicted_failure": int(p_row["predicted_failure"]),
                     "prediction_label": str(p_row["prediction_label"]),
                     "probable_fault_mode": None,
+                    "health_status": assessment.status,
+                }
+            )
+
+    else:
+        errors = validate_hydraulic_dataframe(df, require_target=False)
+        if errors:
+            raise HTTPException(status_code=422, detail="; ".join(errors))
+        clean_df = df.dropna(subset=HYDRAULIC_RAW_FEATURES).reset_index(drop=True)
+        if clean_df.empty:
+            raise HTTPException(status_code=422, detail="No valid non-null hydraulic rows found.")
+
+        featured_df, _, _, anom_df, fail_df, fault_df = score_hydraulic_readings(clean_df, threshold=thresh)
+        scored_rows = []
+        status_counts = {"Normal": 0, "Warning": 0, "Critical": 0}
+        for i in range(len(featured_df)):
+            f_row = featured_df.iloc[i]
+            a_row = anom_df.iloc[i]
+            p_row = fail_df.iloc[i]
+            d_row = fault_df.iloc[i]
+            sensor_dict = {col: float(f_row[col]) for col in HYDRAULIC_RAW_FEATURES}
+            assessment = assess_equipment_health(
+                sensor_values=sensor_dict,
+                profile=profile,
+                failure_probability=float(p_row["failure_probability"]),
+                anomaly_index=float(a_row["anomaly_index"]),
+                is_anomaly=bool(a_row["is_anomaly"]),
+                decision_score=float(a_row["decision_score"]),
+                custom_thresholds=custom_thresholds,
+            )
+            status_counts[assessment.status] += 1
+            scored_rows.append(
+                {
+                    **{k: round(v, 4) for k, v in sensor_dict.items()},
+                    "is_anomaly": bool(a_row["is_anomaly"]),
+                    "anomaly_label": str(a_row["anomaly_label"]),
+                    "decision_score": float(a_row["decision_score"]),
+                    "anomaly_index": float(a_row["anomaly_index"]),
+                    "failure_probability": float(p_row["failure_probability"]),
+                    "predicted_failure": int(p_row["predicted_failure"]),
+                    "prediction_label": str(p_row["prediction_label"]),
+                    "probable_fault_mode": (
+                        str(d_row["probable_fault_mode"])
+                        if float(p_row["failure_probability"]) >= thresh
+                        else None
+                    ),
                     "health_status": assessment.status,
                 }
             )

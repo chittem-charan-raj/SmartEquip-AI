@@ -25,6 +25,11 @@ BEARING_RF_MODEL_PATH = MODELS_DIR / "bearing_rf.joblib"
 BEARING_ISO_MODEL_PATH = MODELS_DIR / "bearing_iso.joblib"
 BEARING_PREPROCESSOR_PATH = MODELS_DIR / "bearing_preprocessor.joblib"
 
+HYDRAULIC_RF_MODEL_PATH = MODELS_DIR / "hydraulic_rf.joblib"
+HYDRAULIC_ISO_MODEL_PATH = MODELS_DIR / "hydraulic_iso.joblib"
+HYDRAULIC_FAULT_DIAGNOSIS_MODEL_PATH = MODELS_DIR / "hydraulic_fault_diagnosis_rf.joblib"
+HYDRAULIC_PREPROCESSOR_PATH = MODELS_DIR / "hydraulic_preprocessor.joblib"
+
 PROFILES_DIR = PROJECT_ROOT / "equipment_profiles"
 DATABASE_DIR = PROJECT_ROOT / "database"
 DATABASE_PATH = DATABASE_DIR / "smartequip.db"

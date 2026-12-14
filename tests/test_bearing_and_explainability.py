@@ -120,15 +120,11 @@ def test_bearing_dataset_validation_and_ml_inference() -> None:
     assert len(bad_errors) == 1
 
     load_bearing_artifacts()
+    from src.bearing_model import BEARING_RAW_FEATURES
+    healthy_sample = df[df["Bearing fault"] == 0].iloc[0][BEARING_RAW_FEATURES].to_dict()
     probe = pd.DataFrame(
         [
-            {
-                "RMS vibration [mm/s]": 1.6,
-                "Peak-to-peak acceleration [g]": 1.4,
-                "Bearing housing temperature [K]": 312.0,
-                "Shaft speed [rpm]": 1750.0,
-                "Kurtosis": 3.0,
-            },
+            healthy_sample,
             {
                 "RMS vibration [mm/s]": 8.9,
                 "Peak-to-peak acceleration [g]": 13.5,

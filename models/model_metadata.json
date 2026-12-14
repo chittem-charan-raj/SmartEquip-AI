@@ -1,5 +1,5 @@
 {
-  "trained_at_utc": "2026-12-14 06:29:59 UTC",
+  "trained_at_utc": "2026-12-14 09:47:23 UTC",
   "dataset_validation": {
     "is_valid": true,
     "row_count": 10000,
@@ -2028,10 +2028,10 @@
     }
   },
   "bearing_pipeline": {
-    "dataset_source": "Synthetic Benchmark Bearing Vibration Telemetry (ISO-10816/20816 calibrated)",
-    "total_samples": 4000,
-    "train_samples": 3200,
-    "test_samples": 800,
+    "dataset_source": "NASA IMS Bearing Run-to-Failure Dataset (1st, 2nd & 3rd Tests, 20 kHz accelerometer snapshots)",
+    "total_samples": 1528,
+    "train_samples": 1222,
+    "test_samples": 306,
     "feature_names": [
       "RMS vibration [mm/s]",
       "Peak-to-peak acceleration [g]",
@@ -2043,6 +2043,43 @@
       "Temp_above_ambient_K"
     ],
     "failure_classifier": {
+      "accuracy": 0.951,
+      "precision": 0.9254,
+      "recall": 0.8611,
+      "f1_score": 0.8921,
+      "roc_auc": 0.9836,
+      "pr_auc": 0.9655,
+      "confusion_matrix": {
+        "tn": 229,
+        "fp": 5,
+        "fn": 10,
+        "tp": 62
+      }
+    },
+    "anomaly_detector": {
+      "test_anomaly_rate": 0.2222
+    }
+  },
+  "hydraulic_pipeline": {
+    "dataset_source": "UCI Condition Monitoring of Hydraulic Systems (ZeMA gGmbH, 2,205 cycles)",
+    "total_samples": 2205,
+    "train_samples": 1764,
+    "test_samples": 441,
+    "feature_names": [
+      "Main pressure PS1 [bar]",
+      "Pump pressure PS2 [bar]",
+      "Motor power EPS1 [W]",
+      "Volume flow FS1 [L/min]",
+      "Oil temperature TS1 [C]",
+      "Pump vibration VS1 [mm/s]",
+      "Cooling efficiency CE [%]",
+      "Cooling power CP [kW]",
+      "Pressure_drop_PS1_PS2",
+      "Hydraulic_power_W",
+      "Volumetric_efficiency_proxy",
+      "Thermal_cooling_ratio"
+    ],
+    "failure_classifier": {
       "accuracy": 1.0,
       "precision": 1.0,
       "recall": 1.0,
@@ -2050,14 +2087,28 @@
       "roc_auc": 1.0,
       "pr_auc": 1.0,
       "confusion_matrix": {
-        "tn": 736,
+        "tn": 2,
         "fp": 0,
         "fn": 0,
-        "tp": 64
+        "tp": 439
       }
     },
+    "fault_diagnosis_classifier": {
+      "test_failure_samples": 439,
+      "classes": [
+        "Accumulator Pressure Loss",
+        "Cooler Degradation",
+        "Internal Pump Leakage",
+        "Multi-Component Degradation",
+        "Transient / Unstable Cycle",
+        "Valve Switching Lag"
+      ],
+      "accuracy": 0.9954,
+      "macro_f1": 0.9423,
+      "weighted_f1": 0.9951
+    },
     "anomaly_detector": {
-      "test_anomaly_rate": 0.08
+      "test_anomaly_rate": 0.254
     }
   }
 }

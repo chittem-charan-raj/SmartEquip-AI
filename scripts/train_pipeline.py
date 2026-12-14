@@ -18,6 +18,7 @@ from src.anomaly_detection import (
     train_isolation_forest,
 )
 from src.bearing_model import train_and_save_bearing_pipeline
+from src.hydraulic_model import train_and_save_hydraulic_pipeline
 from src.config import MODEL_METADATA_PATH, ensure_directories
 from src.data_loader import create_sample_dataset, load_raw_ai4i_dataset, summarize_validation
 from src.database import initialize_database
@@ -102,8 +103,9 @@ def run_training_pipeline() -> dict:
         y_test_fault,
     )
 
-    print("[7/9] Training Bearing Systems Vibration ML Pipeline...")
+    print("[7/9] Training Bearing Systems (NASA IMS) & Hydraulic Systems (UCI ZeMA) ML Pipelines...")
     bearing_eval = train_and_save_bearing_pipeline(n_samples=4000, random_state=42, save_artifacts=True)
+    hydraulic_eval = train_and_save_hydraulic_pipeline(random_state=42, save_artifacts=True)
 
     print("[8/9] Saving real evaluation metadata...")
     metadata = {
@@ -114,6 +116,7 @@ def run_training_pipeline() -> dict:
         "failure_classifier": rf_eval,
         "fault_diagnosis_classifier": fault_eval,
         "bearing_pipeline": bearing_eval,
+        "hydraulic_pipeline": hydraulic_eval,
     }
     MODEL_METADATA_PATH.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
@@ -141,6 +144,13 @@ def run_training_pipeline() -> dict:
         f"Accuracy: {bearing_eval['failure_classifier']['accuracy']:.4f}, "
         f"F1: {bearing_eval['failure_classifier']['f1_score']:.4f}, "
         f"ROC-AUC: {bearing_eval['failure_classifier']['roc_auc']:.4f}"
+    )
+    print(
+        f"Hydraulic Systems RF Test -> "
+        f"Accuracy: {hydraulic_eval['failure_classifier']['accuracy']:.4f}, "
+        f"F1: {hydraulic_eval['failure_classifier']['f1_score']:.4f}, "
+        f"ROC-AUC: {hydraulic_eval['failure_classifier']['roc_auc']:.4f}, "
+        f"Component Diagnosis Macro-F1: {hydraulic_eval['fault_diagnosis_classifier']['macro_f1']:.4f}"
     )
     return metadata
 
