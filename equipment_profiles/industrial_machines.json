@@ -1,0 +1,26 @@
+{
+  "profile_id": "industrial_machines",
+  "display_name": "Industrial Machines (AI4I Milling/CNC)",
+  "category": "Industrial Machining",
+  "description": "General industrial rotating/cutting equipment monitored with temperature, speed, torque, and tool wear sensors.",
+  "ml_supported": true,
+  "dataset_source": "AI4I 2020 Predictive Maintenance Dataset",
+  "unsupported_reason": "",
+  "sensor_fields": [
+    {"name": "Air temperature [K]", "unit": "K", "min": 290.0, "max": 315.0, "default": 300.0},
+    {"name": "Process temperature [K]", "unit": "K", "min": 300.0, "max": 325.0, "default": 310.0},
+    {"name": "Rotational speed [rpm]", "unit": "rpm", "min": 1000.0, "max": 3000.0, "default": 1500.0},
+    {"name": "Torque [Nm]", "unit": "Nm", "min": 0.0, "max": 90.0, "default": 40.0},
+    {"name": "Tool wear [min]", "unit": "min", "min": 0.0, "max": 260.0, "default": 100.0}
+  ],
+  "thresholds": {
+    "Air temperature [K]": {"warning_high": 303.0, "critical_high": 304.2},
+    "Process temperature [K]": {"warning_high": 312.5, "critical_high": 313.5},
+    "Temp_diff_K": {"warning_low": 8.8, "critical_low": 8.2},
+    "Rotational speed [rpm]": {"warning_high": 2100.0, "critical_high": 2450.0, "warning_low": 1250.0, "critical_low": 1190.0},
+    "Torque [Nm]": {"warning_high": 56.0, "critical_high": 65.0},
+    "Tool wear [min]": {"warning_high": 190.0, "critical_high": 220.0},
+    "failure_probability": {"warning_high": 0.35, "critical_high": 0.65},
+    "anomaly_index": {"warning_high": 0.55, "critical_high": 0.78}
+  }
+}

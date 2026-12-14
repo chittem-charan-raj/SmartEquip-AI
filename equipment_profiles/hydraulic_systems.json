@@ -1,0 +1,23 @@
+{
+  "profile_id": "hydraulic_systems",
+  "display_name": "Hydraulic Systems (Configurable Template)",
+  "category": "Fluid Power & Hydraulics",
+  "description": "Configurable template profile for hydraulic power units, pumps, and actuators. Requires domain-specific hydraulic telemetry dataset before ML models can be enabled.",
+  "ml_supported": false,
+  "dataset_source": null,
+  "unsupported_reason": "No hydraulic telemetry dataset is available. AI4I 2020 milling/machining ML models are NOT applicable to hydraulic systems and are disabled for this profile.",
+  "sensor_fields": [
+    {"name": "Pressure [bar]", "unit": "bar", "min": 0.0, "max": 350.0, "default": 180.0},
+    {"name": "Flow rate [L/min]", "unit": "L/min", "min": 0.0, "max": 200.0, "default": 65.0},
+    {"name": "Oil temperature [K]", "unit": "K", "min": 280.0, "max": 360.0, "default": 318.0},
+    {"name": "Pump vibration [mm/s]", "unit": "mm/s", "min": 0.0, "max": 25.0, "default": 2.4},
+    {"name": "Reservoir level [%]", "unit": "%", "min": 0.0, "max": 100.0, "default": 82.0}
+  ],
+  "thresholds": {
+    "Pressure [bar]": {"warning_high": 260.0, "critical_high": 300.0, "warning_low": 90.0, "critical_low": 60.0},
+    "Flow rate [L/min]": {"warning_low": 35.0, "critical_low": 20.0},
+    "Oil temperature [K]": {"warning_high": 335.0, "critical_high": 348.0},
+    "Pump vibration [mm/s]": {"warning_high": 4.5, "critical_high": 7.5},
+    "Reservoir level [%]": {"warning_low": 40.0, "critical_low": 20.0}
+  }
+}

@@ -1,0 +1,1 @@
+"""SmartEquip AI core package."""
