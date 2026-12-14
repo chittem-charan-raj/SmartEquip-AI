@@ -9,6 +9,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
@@ -21,6 +22,7 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
 )
+from sklearn.model_selection import StratifiedKFold, cross_validate
 
 from src.config import FAILURE_MODEL_PATH, ensure_directories
 
@@ -67,6 +69,93 @@ def predict_failures(
     )
 
 
+def run_cross_validation(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    n_splits: int = 5,
+    random_state: int = 42,
+) -> dict[str, Any]:
+    """Run Stratified K-Fold cross-validation on the training split to verify stability."""
+    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    estimator = RandomForestClassifier(
+        n_estimators=300,
+        max_depth=14,
+        min_samples_leaf=2,
+        class_weight="balanced_subsample",
+        random_state=random_state,
+        n_jobs=-1,
+    )
+    scoring = {
+        "precision": "precision",
+        "recall": "recall",
+        "f1": "f1",
+        "roc_auc": "roc_auc",
+        "pr_auc": "average_precision",
+    }
+    results = cross_validate(estimator, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
+
+    summary: dict[str, Any] = {"n_splits": int(n_splits)}
+    for metric_name in scoring:
+        scores = results[f"test_{metric_name}"]
+        summary[f"{metric_name}_mean"] = round(float(np.mean(scores)), 4)
+        summary[f"{metric_name}_std"] = round(float(np.std(scores)), 4)
+    return summary
+
+
+def evaluate_baseline_logistic_regression(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    random_state: int = 42,
+) -> dict[str, Any]:
+    """Train and evaluate a balanced Logistic Regression baseline for comparison."""
+    baseline = LogisticRegression(
+        class_weight="balanced",
+        max_iter=1000,
+        random_state=random_state,
+    )
+    baseline.fit(X_train, y_train)
+    probs = baseline.predict_proba(X_test)[:, 1]
+    preds = (probs >= 0.50).astype(int)
+
+    return {
+        "model_name": "LogisticRegression (class_weight='balanced')",
+        "accuracy": round(float(accuracy_score(y_test, preds)), 4),
+        "precision": round(float(precision_score(y_test, preds, zero_division=0)), 4),
+        "recall": round(float(recall_score(y_test, preds, zero_division=0)), 4),
+        "f1_score": round(float(f1_score(y_test, preds, zero_division=0)), 4),
+        "roc_auc": round(float(roc_auc_score(y_test, probs)), 4),
+        "pr_auc": round(float(average_precision_score(y_test, probs)), 4),
+    }
+
+
+def analyze_threshold_tradeoffs(
+    y_true: np.ndarray,
+    probs: np.ndarray,
+    thresholds: list[float],
+) -> list[dict[str, Any]]:
+    """Compute precision, recall, F1, and confusion counts across multiple probability thresholds."""
+    rows: list[dict[str, Any]] = []
+    for thresh in thresholds:
+        y_pred = (probs >= thresh).astype(int)
+        cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
+        tn, fp, fn, tp = (int(cm[0, 0]), int(cm[0, 1]), int(cm[1, 0]), int(cm[1, 1]))
+        rows.append(
+            {
+                "threshold": round(float(thresh), 4),
+                "precision": round(float(precision_score(y_true, y_pred, zero_division=0)), 4),
+                "recall": round(float(recall_score(y_true, y_pred, zero_division=0)), 4),
+                "f1_score": round(float(f1_score(y_true, y_pred, zero_division=0)), 4),
+                "tp": tp,
+                "fp": fp,
+                "fn": fn,
+                "tn": tn,
+            }
+        )
+    return rows
+
+
 def evaluate_failure_classifier(
     model: RandomForestClassifier,
     X_test: np.ndarray,
@@ -110,6 +199,9 @@ def evaluate_failure_classifier(
         zero_division=0,
     )
 
+    candidate_thresholds = sorted({0.35, 0.50, round(best_threshold, 4)})
+    threshold_analysis = analyze_threshold_tradeoffs(y_true, probs, candidate_thresholds)
+
     return {
         "threshold": float(threshold),
         "test_samples": int(len(y_true)),
@@ -127,6 +219,7 @@ def evaluate_failure_classifier(
             "threshold": round(best_threshold, 4),
             "f1_score": round(best_f1, 4),
         },
+        "threshold_analysis": threshold_analysis,
         "curves": {
             "roc": {"fpr": [float(x) for x in fpr], "tpr": [float(x) for x in tpr]},
             "pr": {

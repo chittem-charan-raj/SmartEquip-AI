@@ -1,5 +1,5 @@
 {
-  "trained_at_utc": "2026-12-14 05:37:33 UTC",
+  "trained_at_utc": "2026-12-14 05:54:43 UTC",
   "dataset_validation": {
     "is_valid": true,
     "row_count": 10000,
@@ -148,6 +148,38 @@
       "threshold": 0.3753,
       "f1_score": 0.8855
     },
+    "threshold_analysis": [
+      {
+        "threshold": 0.35,
+        "precision": 0.9062,
+        "recall": 0.8529,
+        "f1_score": 0.8788,
+        "tp": 58,
+        "fp": 6,
+        "fn": 10,
+        "tn": 1926
+      },
+      {
+        "threshold": 0.3753,
+        "precision": 0.9206,
+        "recall": 0.8529,
+        "f1_score": 0.8855,
+        "tp": 58,
+        "fp": 5,
+        "fn": 10,
+        "tn": 1927
+      },
+      {
+        "threshold": 0.5,
+        "precision": 0.9649,
+        "recall": 0.8088,
+        "f1_score": 0.88,
+        "tp": 55,
+        "fp": 2,
+        "fn": 13,
+        "tn": 1930
+      }
+    ],
     "curves": {
       "roc": {
         "fpr": [
@@ -1913,6 +1945,28 @@
           0.0
         ]
       }
+    },
+    "cross_validation": {
+      "n_splits": 5,
+      "precision_mean": 0.947,
+      "precision_std": 0.0114,
+      "recall_mean": 0.7933,
+      "recall_std": 0.0463,
+      "f1_mean": 0.8627,
+      "f1_std": 0.0298,
+      "roc_auc_mean": 0.976,
+      "roc_auc_std": 0.0137,
+      "pr_auc_mean": 0.8907,
+      "pr_auc_std": 0.0246
+    },
+    "baseline_comparison": {
+      "model_name": "LogisticRegression (class_weight='balanced')",
+      "accuracy": 0.8585,
+      "precision": 0.1791,
+      "recall": 0.8824,
+      "f1_score": 0.2978,
+      "roc_auc": 0.9386,
+      "pr_auc": 0.4299
     }
   }
 }
