@@ -1,50 +1,78 @@
+from __future__ import annotations
+
 import pandas as pd
 import streamlit as st
-from dashboard.components.theme import inject_theme, render_header, render_kpi_card
-from src.rul_model import estimate_remaining_useful_life
+
+from dashboard.components.theme import load_model_metadata, render_page_header  # noqa: E402
+from src.data_pipeline import RAW_NUMERIC_FEATURES, load_dataset
+from src.database import list_monitoring_history
 from src.drift_monitor import evaluate_feature_drift
 from src.rbac import list_audit_events, record_audit_event
-from src.data_loader import load_dataset
-from src.preprocessing import RAW_NUMERIC_FEATURES
-from src.database import list_monitoring_history
+from src.rul_model import estimate_remaining_useful_life
 
-inject_theme()
-render_header(
-    "RUL Forecasting, Sensor Drift & RBAC Audit",
-    "Continuous Remaining Useful Life (RUL) scheduling, covariate shift monitoring (PSI & KS-test), and role-scoped governance.",
-)
+st.title("Remaining Useful Life (RUL) & MLOps Governance")
+st.caption("Prognostic RUL horizon forecasting, covariate sensor drift monitoring (PSI & KS-test), and RBAC audit trails.")
 
-active_role = st.sidebar.selectbox("Active RBAC Role", ["Reliability Engineer", "Operator", "Admin"])
-actor_name = st.sidebar.text_input("Operator / Engineer ID", value="charan.chittem")
+active_role = st.session_state.get("rbac_role", "Reliability Engineer")
+actor_name = st.session_state.get("rbac_actor", "charan")
 
 tab_rul, tab_drift, tab_rbac = st.tabs([
     "Remaining Useful Life (RUL)",
-    "Live Sensor Drift (PSI & KS-Test)",
-    "RBAC Governance & Audit Trail",
+    "Live Sensor Drift (PSI & KS)",
+    "RBAC Governance & Audit Log",
 ])
 
 with tab_rul:
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        prof = st.selectbox("Equipment Profile", ["industrial_machines", "bearing_systems", "hydraulic_systems"])
-        prob = st.slider("Current ML Failure Probability", 0.0, 0.99, 0.68, 0.01)
-    with col2:
-        if prof == "industrial_machines":
-            wear = st.number_input("Tool wear [min]", 0.0, 300.0, 210.0)
-            torque = st.number_input("Torque [Nm]", 5.0, 100.0, 62.0)
-            feats = {"Tool wear [min]": wear, "Torque [Nm]": torque, "Rotational speed [rpm]": 1320.0, "Air temperature [K]": 303.5, "Process temperature [K]": 311.8}
-        elif prof == "bearing_systems":
-            rms = st.number_input("RMS vibration [mm/s]", 0.5, 15.0, 6.4)
-            kurt = st.number_input("Kurtosis", 1.5, 15.0, 6.8)
-            feats = {"RMS vibration [mm/s]": rms, "Kurtosis": kurt, "Bearing housing temperature [K]": 334.0}
-        else:
-            cooler = st.number_input("Cooler_efficiency_pct", 10.0, 100.0, 48.0)
-            valve = st.number_input("Valve_condition_pct", 10.0, 100.0, 74.0)
-            feats = {"Cooler_efficiency_pct": cooler, "Valve_condition_pct": valve, "Internal_pump_leakage_idx": 0.9, "Accumulator_pressure_bar": 102.0}
-    with col3:
-        est = estimate_remaining_useful_life(prof, feats, prob)
-        render_kpi_card("Estimated RUL", f"{est.estimated_rul_hours} hrs", est.maintenance_window, tone="critical" if est.estimated_rul_hours <= 12 else "warning")
-        st.info(f"**Health Index:** `{est.health_index_pct}%` | **Degradation Rate:** `{est.degradation_rate_per_hour}x`\n\n**Recommended Action:** {est.recommended_action}")
+    st.subheader("Prognostic RUL & Maintenance Window Estimator")
+    profile = st.selectbox(
+        "Equipment Profile",
+        ["industrial_machines", "bearing_systems", "hydraulic_systems"],
+        key="rul_profile",
+    )
+
+    c1, c2, c3 = st.columns(3)
+    if profile == "industrial_machines":
+        tool_wear = c1.number_input("Tool wear [min]", 0.0, 300.0, 85.0, 5.0)
+        torque = c2.number_input("Torque [Nm]", 5.0, 90.0, 42.0, 1.0)
+        rpm = c3.number_input("Rotational speed [rpm]", 1000.0, 3000.0, 1520.0, 10.0)
+        air_t = c1.number_input("Air temperature [K]", 290.0, 315.0, 300.1, 0.2)
+        proc_t = c2.number_input("Process temperature [K]", 300.0, 325.0, 310.0, 0.2)
+        fail_prob = c3.slider("Model Failure Probability", 0.0, 1.0, 0.18, 0.01)
+        sensors = {
+            "Tool wear [min]": tool_wear,
+            "Torque [Nm]": torque,
+            "Rotational speed [rpm]": rpm,
+            "Air temperature [K]": air_t,
+            "Process temperature [K]": proc_t,
+        }
+    elif profile == "bearing_systems":
+        rms_v = c1.number_input("RMS vibration [mm/s]", 0.0, 25.0, 1.4, 0.1)
+        kurt = c2.number_input("Kurtosis", 1.0, 20.0, 2.9, 0.1)
+        temp_k = c3.number_input("Bearing housing temperature [K]", 280.0, 390.0, 312.0, 0.5)
+        fail_prob = c1.slider("Model Failure Probability", 0.0, 1.0, 0.22, 0.01)
+        sensors = {
+            "RMS vibration [mm/s]": rms_v,
+            "Kurtosis": kurt,
+            "Bearing housing temperature [K]": temp_k,
+        }
+    else:
+        ps1 = c1.number_input("Main pressure PS1 [bar]", 100.0, 220.0, 161.0, 0.5)
+        ps2 = c2.number_input("Pump pressure PS2 [bar]", 60.0, 180.0, 109.6, 0.5)
+        ce = c3.number_input("Cooling efficiency CE [%]", 5.0, 70.0, 47.6, 0.5)
+        vs1 = c1.number_input("Pump vibration VS1 [mm/s]", 0.0, 5.0, 0.55, 0.02)
+        fail_prob = c2.slider("Model Failure Probability", 0.0, 1.0, 0.11, 0.01)
+        sensors = {
+            "Main pressure PS1 [bar]": ps1,
+            "Pump pressure PS2 [bar]": ps2,
+            "Cooling efficiency CE [%]": ce,
+            "Pump vibration VS1 [mm/s]": vs1,
+        }
+
+    est = estimate_remaining_useful_life(profile, sensors, failure_probability=fail_prob)
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Estimated RUL", f"{est.estimated_rul_hours:.1f} hrs")
+    m2.metric("Health Index", f"{est.health_index_pct:.1f}%")
+    m3.metric("Maintenance Window", est.maintenance_window)
 
 with tab_drift:
     st.subheader("Covariate Shift Detection (Training Baseline vs Live SQLite Telemetry)")
@@ -65,13 +93,14 @@ with tab_drift:
 
 with tab_rbac:
     st.subheader("Role-Based Access Control & Immutable Audit Log")
+    st.info(f"Current Session Role: **{active_role}** | Actor: **{actor_name}**")
     action_type = st.selectbox("Governance Action", ["THRESHOLD_CALIBRATION", "MODEL_PROMOTION", "ALERT_ESCALATION_POLICY"])
     target_asset = st.text_input("Target Equipment / Model", value="MILL-STD-03")
     notes = st.text_input("Justification Notes", value="Updated warning threshold after bearing inspection")
 
     if st.button("Execute & Log Governance Action"):
         if active_role == "Operator":
-            st.error("Access Denied (HTTP 403): 'Operator' role cannot modify thresholds or promote models. Switch to 'Reliability Engineer'.")
+            st.error("Access Denied (HTTP 403): 'Operator' role cannot modify thresholds or promote models. Switch to 'Reliability Engineer' in the sidebar.")
         else:
             record_audit_event(actor=actor_name, role=active_role, action=action_type, target=target_asset, details=notes)
             st.success(f"Logged `{action_type}` on `{target_asset}` as `{active_role}`.")
