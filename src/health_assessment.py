@@ -114,7 +114,7 @@ def assess_equipment_health(
         )
         if anom_msg not in reasons:
             reasons.append(anom_msg)
-    if status == "Normal":
+        if status == "Normal":
             status = "Warning"
 
     if not reasons:
