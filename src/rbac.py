@@ -11,24 +11,21 @@ VALID_ROLES = {"Operator", "Reliability Engineer", "Admin"}
 
 def init_audit_table(db_path=None) -> None:
     """Ensure the audit_logs table exists in SQLite."""
-    conn = get_connection(db_path)
-    try:
+    with get_connection(db_path) as conn:
         conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS audit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                actor TEXT NOT NULL,
-                role TEXT NOT NULL,
-                action TEXT NOT NULL,
-                target TEXT NOT NULL,
-                details TEXT DEFAULT ''
+                """
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    target TEXT NOT NULL,
+                    details TEXT DEFAULT ''
+                )
+                """
             )
-            """
-        )
-        conn.commit()
-    finally:
-        conn.close()
+            conn.commit()
 
 
 def record_audit_event(
@@ -42,38 +39,32 @@ def record_audit_event(
     """Persist an auditable operator/engineer action into SQLite."""
     init_audit_table(db_path)
     ts = datetime.now(timezone.utc).isoformat()
-    conn = get_connection(db_path)
-    try:
+    with get_connection(db_path) as conn:
         cur = conn.execute(
-            "INSERT INTO audit_logs (timestamp, actor, role, action, target, details) VALUES (?, ?, ?, ?, ?, ?)",
-            (ts, actor or "system", role or "Reliability Engineer", action, target, details),
-        )
-        conn.commit()
-        return {
-            "id": cur.lastrowid,
-            "timestamp": ts,
-            "actor": actor or "system",
-            "role": role or "Reliability Engineer",
-            "action": action,
-            "target": target,
-            "details": details,
-        }
-    finally:
-        conn.close()
+                "INSERT INTO audit_logs (timestamp, actor, role, action, target, details) VALUES (?, ?, ?, ?, ?, ?)",
+                (ts, actor or "system", role or "Reliability Engineer", action, target, details),
+            )
+            conn.commit()
+            return {
+                "id": cur.lastrowid,
+                "timestamp": ts,
+                "actor": actor or "system",
+                "role": role or "Reliability Engineer",
+                "action": action,
+                "target": target,
+                "details": details,
+            }
 
 
 def list_audit_events(limit: int = 100, db_path=None) -> List[Dict[str, Any]]:
     """Return recent RBAC audit trail records."""
     init_audit_table(db_path)
-    conn = get_connection(db_path)
-    try:
+    with get_connection(db_path) as conn:
         rows = conn.execute(
-            "SELECT id, timestamp, actor, role, action, target, details FROM audit_logs ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [dict(r) for r in rows]
-    finally:
-        conn.close()
+                "SELECT id, timestamp, actor, role, action, target, details FROM audit_logs ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
 
 def require_engineer_role(
