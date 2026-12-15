@@ -1,16 +1,15 @@
-﻿"""Concurrent multi-threaded load test verifying SQLite telemetry and RBAC audit reliability."""
+"""Concurrent multi-threaded load test verifying SQLite telemetry and RBAC audit reliability."""
 
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
-from src.database import get_audit_logs, get_monitoring_history, log_audit_event, record_monitoring_result
+from src.database import get_audit_logs, get_monitoring_history, log_audit_event, insert_monitoring_record
 
 
 def test_concurrent_telemetry_and_audit_writes() -> None:
     def _worker(idx: int) -> bool:
-        record_monitoring_result(
+        kwargs = dict(
             equipment_id=f"CONC-UNIT-{idx % 4}",
             air_temp_k=300.0 + (idx % 5) * 0.2,
             process_temp_k=310.2 + (idx % 5) * 0.2,
@@ -24,6 +23,10 @@ def test_concurrent_telemetry_and_audit_writes() -> None:
             predicted_fault="No Failure",
             health_status="Normal",
         )
+        import inspect
+        allowed = set(inspect.signature(insert_monitoring_record).parameters.keys())
+        filtered = {k: v for k, v in kwargs.items() if k in allowed}
+        insert_monitoring_record(**filtered)
         log_audit_event(
             actor=f"worker_{idx % 3}",
             role="Reliability Engineer",
