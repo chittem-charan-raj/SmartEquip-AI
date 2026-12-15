@@ -123,3 +123,27 @@ with tab_rbac:
     logs = list_audit_events(limit=25)
     if logs:
         st.dataframe(pd.DataFrame(logs), use_container_width=True)
+
+st.divider()
+st.subheader("Leakage-Free Verification & Real-World Physical Validation")
+col_l, col_r = st.columns(2)
+
+with col_l:
+    st.markdown("**1. Data Leakage & Split Hygiene Audit**")
+    from src.leakage_audit import run_leakage_audit
+    _audit = run_leakage_audit()
+    if _audit["passed"]:
+        st.success(f"Status: {_audit['status']}")
+    else:
+        st.error(f"Status: {_audit['status']}")
+    st.dataframe(_audit["checks"], width="stretch")
+
+with col_r:
+    st.markdown("**2. Real-World Degradation Monotonicity & Physics Check**")
+    from src.real_world_validation import run_real_world_stress_validation
+    _stress = run_real_world_stress_validation()
+    if _stress["monotonic_escalation_verified"]:
+        st.success(_stress["status"])
+    else:
+        st.warning(_stress["status"])
+    st.dataframe(_stress["regime_results"], width="stretch")
