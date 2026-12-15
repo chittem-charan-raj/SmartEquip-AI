@@ -165,3 +165,36 @@ def rollback_to_previous_model(artifact_dir: Path | str | None = None) -> dict[s
         "restored_from": str(latest_backup),
         "active_model": str(prod_model_path),
     }
+
+
+def get_environment_and_data_provenance(base_dir: Path | str | None = None) -> dict[str, Any]:
+    """Record SHA-256 hashes of frozen splits/raw data and exact runtime library versions for reproducibility."""
+    import hashlib
+    import json
+    import platform
+    import sys
+    import numpy as np
+    import sklearn
+
+    target_dir = Path(base_dir) if base_dir is not None else DEFAULT_MODEL_DIR
+    hashes: dict[str, str] = {}
+    for candidate in [
+        target_dir / "frozen_train_split.csv",
+        target_dir / "frozen_holdout_split.csv",
+        *sorted(Path("data/raw").glob("*.csv")),
+    ]:
+        if candidate.exists():
+            hashes[str(candidate).replace("\\", "/")] = hashlib.sha256(candidate.read_bytes()).hexdigest()
+
+    manifest = {
+        "python_version": sys.version.split()[0],
+        "platform": platform.platform(),
+        "numpy_version": np.__version__,
+        "pandas_version": pd.__version__,
+        "scikit_learn_version": sklearn.__version__,
+        "dataset_sha256": hashes,
+        "tuning_isolation_policy": "Holdout splits are strictly excluded from scaler fitting and hyperparameter selection.",
+    }
+    target_dir.mkdir(parents=True, exist_ok=True)
+    (target_dir / "provenance_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
