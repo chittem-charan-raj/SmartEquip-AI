@@ -503,3 +503,28 @@ def get_audit_logs(limit: int = 50) -> list[dict]:
         return []
     finally:
         conn.close()
+
+
+def log_audit_event(actor: str, role: str, action: str, target: str = "", details: str = "") -> None:
+    import sqlite3
+    from datetime import datetime, timezone
+    conn = sqlite3.connect("database/smartequip.db")
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS governance_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT,
+                actor TEXT,
+                role TEXT,
+                action TEXT,
+                target TEXT,
+                details TEXT
+            )
+        """)
+        conn.execute(
+            "INSERT INTO governance_audit_logs (timestamp, actor, role, action, target, details) VALUES (?, ?, ?, ?, ?, ?)",
+            (datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), actor, role, action, target, details),
+        )
+        conn.commit()
+    finally:
+        conn.close()
