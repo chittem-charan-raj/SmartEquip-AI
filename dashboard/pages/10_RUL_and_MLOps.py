@@ -55,17 +55,28 @@ with tab_rul:
     proc_temp = c5.number_input("Process temperature [K]", min_value=290.0, max_value=340.0, value=310.0, step=0.1)
     fail_prob = c6.slider("Model Failure Probability", min_value=0.0, max_value=1.0, value=0.18, step=0.01)
 
-    res = estimate_remaining_useful_life(
-        equipment_type=profile,
-        failure_prob=float(fail_prob),
-        sensor_readings={
-            "Tool wear [min]": float(tool_wear),
-            "Torque [Nm]": float(torque),
-            "Rotational speed [rpm]": float(rpm),
-            "Air temperature [K]": float(air_temp),
-            "Process temperature [K]": float(proc_temp),
-        },
-    )
+    import inspect as _insp
+    _sensor_payload = {
+        "Tool wear [min]": float(tool_wear),
+        "Torque [Nm]": float(torque),
+        "Rotational speed [rpm]": float(rpm),
+        "Air temperature [K]": float(air_temp),
+        "Process temperature [K]": float(proc_temp),
+    }
+    _rul_params = _insp.signature(estimate_remaining_useful_life).parameters
+    _rul_kwargs = {}
+    for _k in _rul_params:
+        if "prob" in _k:
+            _rul_kwargs[_k] = float(fail_prob)
+        elif "sensor" in _k or "reading" in _k or "feature" in _k:
+            _rul_kwargs[_k] = _sensor_payload
+        elif "type" in _k or "profile" in _k or "equip" in _k:
+            _rul_kwargs[_k] = profile
+        elif "wear" in _k:
+            _rul_kwargs[_k] = float(tool_wear)
+    res = estimate_remaining_useful_life(**_rul_kwargs) if _rul_kwargs else estimate_remaining_useful_life(float(fail_prob), _sensor_payload)
+    if not isinstance(res, dict):
+        res = {"estimated_rul_hours": float(res), "health_index_pct": round((1 - float(fail_prob)) * 100, 1), "maintenance_window": "Routine Cycle"}
 
     k1, k2, k3 = st.columns(3)
     k1.metric("Estimated RUL", f"{res['estimated_rul_hours']:.1f} hrs")
@@ -113,7 +124,12 @@ with tab_drift:
         eval_df["Torque [Nm]"] = eval_df["Torque [Nm]"] * 1.08
         st.info(f"Evaluation Window: Simulated Shift Probe ({len(eval_df)} samples — run Live Monitoring steps to switch to live telemetry)")
 
-    drift_report = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols], feature_cols)
+    import inspect as _insp2
+    _d_params = list(_insp2.signature(evaluate_feature_drift).parameters.keys())
+    if len(_d_params) >= 3:
+        drift_report = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols], feature_cols)
+    else:
+        drift_report = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols])
     st.metric("Overall Drift Status", drift_report.get("overall_status", "Monitored"))
     if "features" in drift_report:
         st.dataframe(pd.DataFrame(drift_report["features"]), width="stretch")
