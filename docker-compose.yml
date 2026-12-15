@@ -1,24 +1,21 @@
-services:
-  api:
+﻿services:
+  smartequip-dashboard:
     build: .
-    container_name: smartequip-api
+    container_name: smartequip_dashboard
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./database:/app/database
+      - ./reports:/app/reports
+      - ./models:/app/models
+    restart: unless-stopped
+  smartequip-api:
+    build: .
+    container_name: smartequip_api
     command: uvicorn api.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
     volumes:
-      - ./data:/app/data
+      - ./database:/app/database
       - ./models:/app/models
-    restart: unless-stopped
-
-  dashboard:
-    build: .
-    container_name: smartequip-dashboard
-    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
-    ports:
-      - "8501:8501"
-    volumes:
-      - ./data:/app/data
-      - ./models:/app/models
-    depends_on:
-      - api
     restart: unless-stopped

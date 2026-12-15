@@ -58,3 +58,25 @@ All models use strict leakage-free preprocessing (stripping identifiers and targ
 
     # Start Streamlit dashboard (port 8501)
     streamlit run dashboard/app.py
+
+## System Architecture & MLOps Pipeline
+
+```mermaid
+flowchart LR
+    A[Industrial / Bearing / Hydraulic Telemetry] --> B[Preprocessing & Feature Engineering]
+    B --> C[Isolation Forest Anomaly Engine]
+    B --> D[Random Forest Failure Classifier]
+    B --> E[RUL & Health Index Forecaster]
+    C & D & E --> F[(SQLite Telemetry, Alerts & Audit DB)]
+    F --> G[Covariate Drift Monitor: PSI & KS-Test]
+    G -->|Significant Drift| H[RBAC-Gated Candidate Retrainer]
+    H --> F
+    F --> I[10-Page Streamlit Console & Automated Reports]
+```
+
+### Quickstart with Docker Compose
+```bash
+docker compose up --build
+```
+- **Streamlit Console:** http://localhost:8501
+- **FastAPI REST Service:** http://localhost:8000/docs

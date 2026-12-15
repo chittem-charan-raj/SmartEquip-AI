@@ -10,6 +10,7 @@ from src.database import get_monitoring_history
 from src.drift_monitor import evaluate_feature_drift
 from src.rbac import list_audit_events, record_audit_event
 from src.rul_model import estimate_remaining_useful_life
+from src.model_retrainer import retrain_candidate_classifier
 
 st.title("Remaining Useful Life (RUL) & MLOps Governance")
 st.caption("Prognostic RUL horizon forecasting, covariate sensor drift monitoring (PSI & KS-test), and RBAC audit trails.")
