@@ -4,7 +4,8 @@ import pandas as pd
 import streamlit as st
 
 from dashboard.components.theme import load_model_metadata, render_page_header  # noqa: E402
-from src.data_pipeline import RAW_NUMERIC_FEATURES, load_dataset
+from src.data_loader import load_csv
+from src.preprocessing import NUMERIC_SENSOR_COLUMNS
 from src.database import list_monitoring_history
 from src.drift_monitor import evaluate_feature_drift
 from src.rbac import list_audit_events, record_audit_event
@@ -76,7 +77,7 @@ with tab_rul:
 
 with tab_drift:
     st.subheader("Covariate Shift Detection (Training Baseline vs Live SQLite Telemetry)")
-    base_df = load_dataset()
+    base_df = load_csv()
     history = list_monitoring_history(limit=250)
     live_rows = [h["sensor_payload"] for h in history if h.get("sensor_payload") and "Torque [Nm]" in h["sensor_payload"]]
     if len(live_rows) >= 5:
@@ -87,7 +88,7 @@ with tab_drift:
         live_df["Torque [Nm]"] = live_df["Torque [Nm]"] * 1.12
         source_lbl = "Simulated Shift Probe (150 samples)"
 
-    drift_res = evaluate_feature_drift(base_df, live_df, RAW_NUMERIC_FEATURES)
+    drift_res = evaluate_feature_drift(base_df, live_df, NUMERIC_SENSOR_COLUMNS)
     st.caption(f"Evaluation Window: **{source_lbl}** ? Overall Status: **{drift_res['overall_status']}**")
     st.dataframe(pd.DataFrame(drift_res["feature_reports"]), use_container_width=True)
 
