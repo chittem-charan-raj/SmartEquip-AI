@@ -143,6 +143,7 @@ def retrain_candidate_classifier(
         "gate_reason": gate_reason,
         "promoted": promoted,
         "artifact_path": str(prod_model_path),
+        "promoted_artifact": str(prod_model_path) if promoted else None,
         "backup_artifact": backup_created,
     }
 
