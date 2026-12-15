@@ -100,3 +100,7 @@ def list_audit_events(limit: int = 50, db_path=None) -> List[Dict[str, Any]]:
         }
         for r in rows
     ]
+
+
+def can_perform_action(role: str, action: str) -> bool:
+    return bool(require_engineer_role(role, action))
