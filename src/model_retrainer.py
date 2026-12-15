@@ -1,82 +1,142 @@
-"""Closed-loop candidate model retraining and validation for drifted telemetry."""
+﻿"""Closed-loop champion-vs-challenger model retraining, promotion gating, and rollback."""
 
 from __future__ import annotations
 
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import f1_score, roc_auc_score
+from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
 from sklearn.model_selection import train_test_split
+
+FEATURE_COLS = [
+    "Air temperature [K]",
+    "Process temperature [K]",
+    "Rotational speed [rpm]",
+    "Torque [Nm]",
+    "Tool wear [min]",
+]
+TARGET_COL = "Machine failure"
+PROD_MODEL_PATH = Path("models/champion_rf_classifier.joblib")
+BACKUP_DIR = Path("models/backups")
+
+
+def _prepare_xy(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    clean = df.dropna(subset=FEATURE_COLS + [TARGET_COL]).copy()
+    return clean[FEATURE_COLS], clean[TARGET_COL].astype(int)
 
 
 def retrain_candidate_classifier(
-    baseline_df: pd.DataFrame,
+    base_df: pd.DataFrame,
     live_df: pd.DataFrame | None = None,
-    artifact_dir: Path = Path("models"),
     promote: bool = False,
+    min_f1_threshold: float = 0.80,
+    min_auc_threshold: float = 0.90,
 ) -> dict[str, Any]:
-    """Train a candidate RandomForest model on baseline + live telemetry and compare metrics."""
-    feature_cols = [
-        "Air temperature [K]",
-        "Process temperature [K]",
-        "Rotational speed [rpm]",
-        "Torque [Nm]",
-        "Tool wear [min]",
-    ]
-    target_col = "Machine failure"
-
-    train_df = baseline_df[feature_cols + [target_col]].dropna().copy()
-
-    # If live telemetry exists without ground-truth labels, pseudo-label high-stress regimes
-    if live_df is not None and len(live_df) >= 5:
-        usable = live_df[[c for c in feature_cols if c in live_df.columns]].dropna().copy()
-        if len(usable) >= 5 and set(feature_cols).issubset(usable.columns):
-            # Conservative domain pseudo-label: extreme torque * tool_wear overstrain
-            power_strain = usable["Torque [Nm]"] * usable["Tool wear [min]"]
-            usable[target_col] = (power_strain > 11500).astype(int)
-            train_df = pd.concat([train_df, usable], ignore_index=True)
-
-    X = train_df[feature_cols]
-    y = train_df[target_col].astype(int)
-
-    X_train, X_val, y_train, y_val = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
+    """Train a candidate Random Forest and compare against the baseline champion on an independent holdout."""
+    X_base, y_base = _prepare_xy(base_df)
+    X_train_base, X_holdout, y_train_base, y_holdout = train_test_split(
+        X_base, y_base, test_size=0.20, random_state=42, stratify=y_base
     )
 
-    candidate = RandomForestClassifier(
-        n_estimators=160,
-        max_depth=12,
-        class_weight="balanced",
-        random_state=42,
-        n_jobs=-1,
+    # Baseline (Champion) model trained strictly on historical baseline training split
+    if PROD_MODEL_PATH.exists():
+        champion_model = joblib.load(PROD_MODEL_PATH)
+    else:
+        champion_model = RandomForestClassifier(
+            n_estimators=150, random_state=42, class_weight="balanced", n_jobs=-1
+        )
+        champion_model.fit(X_train_base, y_train_base)
+        PROD_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(champion_model, PROD_MODEL_PATH)
+
+    champ_preds = champion_model.predict(X_holdout)
+    champ_probs = champion_model.predict_proba(X_holdout)[:, 1]
+    champ_metrics = {
+        "accuracy": round(float(accuracy_score(y_holdout, champ_preds)), 4),
+        "f1": round(float(f1_score(y_holdout, champ_preds, zero_division=0)), 4),
+        "roc_auc": round(float(roc_auc_score(y_holdout, champ_probs)), 4),
+    }
+
+    # Combine historical training split with labeled live telemetry (if available), keeping X_holdout untouched
+    X_cand_train = X_train_base.copy()
+    y_cand_train = y_train_base.copy()
+    live_rows_used = 0
+    if live_df is not None and not live_df.empty and set(FEATURE_COLS + [TARGET_COL]).issubset(live_df.columns):
+        X_live, y_live = _prepare_xy(live_df)
+        if len(X_live) > 0:
+            X_cand_train = pd.concat([X_cand_train, X_live], ignore_index=True)
+            y_cand_train = pd.concat([y_cand_train, y_live], ignore_index=True)
+            live_rows_used = len(X_live)
+
+    candidate_model = RandomForestClassifier(
+        n_estimators=200, random_state=99, class_weight="balanced", n_jobs=-1
     )
-    candidate.fit(X_train, y_train)
+    candidate_model.fit(X_cand_train, y_cand_train)
 
-    val_probs = candidate.predict_proba(X_val)[:, 1]
-    val_preds = (val_probs >= 0.5).astype(int)
-    cand_f1 = round(float(f1_score(y_val, val_preds, zero_division=0)), 4)
-    cand_auc = round(float(roc_auc_score(y_val, val_probs)), 4)
+    cand_preds = candidate_model.predict(X_holdout)
+    cand_probs = candidate_model.predict_proba(X_holdout)[:, 1]
+    cand_metrics = {
+        "accuracy": round(float(accuracy_score(y_holdout, cand_preds)), 4),
+        "f1": round(float(f1_score(y_holdout, cand_preds, zero_division=0)), 4),
+        "roc_auc": round(float(roc_auc_score(y_holdout, cand_probs)), 4),
+    }
 
-    artifact_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    cand_path = artifact_dir / f"rf_candidate_{ts}.joblib"
-    joblib.dump(candidate, cand_path)
+    meets_quality_gate = (
+        cand_metrics["f1"] >= min_f1_threshold
+        and cand_metrics["roc_auc"] >= min_auc_threshold
+        and cand_metrics["f1"] >= (champ_metrics["f1"] - 0.01)
+    )
 
-    promoted_path = None
-    if promote:
-        promoted_path = artifact_dir / "rf_drifted_promoted.joblib"
-        joblib.dump(candidate, promoted_path)
+    promoted = False
+    backup_created = None
+    gate_reason = "Quality gate passed."
+    if not meets_quality_gate:
+        gate_reason = (
+            f"Blocked by quality gate: Candidate F1={cand_metrics['f1']} (min {min_f1_threshold}), "
+            f"AUC={cand_metrics['roc_auc']} (min {min_auc_threshold}), Baseline F1={champ_metrics['f1']}."
+        )
+    elif promote:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        backup_path = BACKUP_DIR / f"champion_rf_backup_{ts}.joblib"
+        if PROD_MODEL_PATH.exists():
+            shutil.copy2(PROD_MODEL_PATH, backup_path)
+            backup_created = str(backup_path)
+        joblib.dump(candidate_model, PROD_MODEL_PATH)
+        promoted = True
 
     return {
-        "candidate_artifact": str(cand_path),
-        "promoted_artifact": str(promoted_path) if promoted_path else None,
-        "training_rows": int(len(train_df)),
-        "validation_f1": cand_f1,
-        "validation_roc_auc": cand_auc,
-        "promoted": bool(promote),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "training_rows": int(len(X_cand_train)),
+        "live_rows_added": int(live_rows_used),
+        "holdout_rows": int(len(X_holdout)),
+        "baseline_metrics": champ_metrics,
+        "candidate_metrics": cand_metrics,
+        "validation_f1": cand_metrics["f1"],
+        "validation_roc_auc": cand_metrics["roc_auc"],
+        "meets_quality_gate": meets_quality_gate,
+        "gate_reason": gate_reason,
+        "promoted": promoted,
+        "backup_artifact": backup_created,
+    }
+
+
+def rollback_to_previous_model() -> dict[str, Any]:
+    """Restore the most recent backed-up champion model artifact."""
+    if not BACKUP_DIR.exists():
+        return {"rolled_back": False, "reason": "No backup directory found."}
+    backups = sorted(BACKUP_DIR.glob("champion_rf_backup_*.joblib"))
+    if not backups:
+        return {"rolled_back": False, "reason": "No previous champion backup available for rollback."}
+    latest_backup = backups[-1]
+    shutil.copy2(latest_backup, PROD_MODEL_PATH)
+    return {
+        "rolled_back": True,
+        "restored_from": str(latest_backup),
+        "active_model": str(PROD_MODEL_PATH),
     }

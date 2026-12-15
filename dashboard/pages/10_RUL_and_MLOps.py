@@ -18,7 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.database import get_audit_logs, get_monitoring_history, log_audit_event
 from src.drift_monitor import evaluate_feature_drift
 from src.leakage_audit import run_leakage_audit
-from src.model_retrainer import retrain_candidate_classifier
+from src.model_retrainer import retrain_candidate_classifier, rollback_to_previous_model
 from src.rbac import can_perform_action
 from src.real_world_validation import run_real_world_stress_validation
 from src.rul_model import estimate_remaining_useful_life
@@ -175,8 +175,33 @@ with tab_drift:
                     target="rf_industrial_classifier",
                     details=f"Rows={t_rows}, Val_F1={v_f1}, Val_AUC={v_auc}",
                 )
-            st.success(f"Candidate trained ({t_rows} rows) | Validation F1: {v_f1} | ROC-AUC: {v_auc}")
-            st.json(report)
+            st.write(f"**Gate Decision:** {report.get('gate_reason', 'Evaluated')}")
+            comp_df = pd.DataFrame([
+                {"Model": "Baseline (Champion)", **report.get("baseline_metrics", {})},
+                {"Model": "Candidate (Challenger)", **report.get("candidate_metrics", {})},
+            ])
+            st.dataframe(comp_df, width="stretch")
+            if report.get("promoted"):
+                st.success(f"Promoted Candidate ({t_rows} rows) | F1: {v_f1} | ROC-AUC: {v_auc}")
+            else:
+                st.warning(f"Candidate NOT promoted | F1: {v_f1} | ROC-AUC: {v_auc}")
+
+    if st.button("Rollback to Previous Champion Model"):
+        if not can_perform_action(role, "MODEL_PROMOTION"):
+            st.error(f"Access Denied: Role '{role}' cannot execute model rollback.")
+        else:
+            rb = rollback_to_previous_model()
+            if rb.get("rolled_back"):
+                log_audit_event(
+                    actor=actor,
+                    role=role,
+                    action="MODEL_ROLLBACK",
+                    target="rf_industrial_classifier",
+                    details=f"Restored {rb['restored_from']}",
+                )
+                st.success(f"Rolled back active model to {rb['restored_from']}")
+            else:
+                st.info(rb.get("reason", "No backup available."))
 
 with tab_rbac:
     st.subheader("Role-Based Access Control (RBAC) & Governance Audit Log")
