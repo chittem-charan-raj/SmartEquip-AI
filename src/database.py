@@ -488,3 +488,18 @@ def update_setting(key: str, value: str, db_path: Path | None = None) -> None:
             """,
             (key, str(value), utc_now_iso()),
         )
+
+
+def get_audit_logs(limit: int = 50) -> list[dict]:
+    import sqlite3
+    conn = sqlite3.connect("database/smartequip.db")
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT * FROM governance_audit_logs ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
