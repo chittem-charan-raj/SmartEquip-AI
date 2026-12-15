@@ -114,7 +114,10 @@ def assess_equipment_health(
         )
         if anom_msg not in reasons:
             reasons.append(anom_msg)
-        if status == "Normal":
+    if failure_probability is not None and failure_probability >= 0.85 and is_anomaly:
+        status = "Critical"
+        reasons.append(f"High ML failure probability ({failure_probability:.1%}) combined with anomalous sensor signature.")
+    if status == "Normal":
             status = "Warning"
 
     if not reasons:
