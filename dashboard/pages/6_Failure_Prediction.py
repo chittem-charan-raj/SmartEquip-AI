@@ -90,7 +90,7 @@ def _plot_local_contributions(contributors: list[dict]) -> px.bar:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(15,23,42,0.6)",
         margin=dict(l=20, r=40, t=45, b=20),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        legend=dict(orientation="h", yanchor="top", y=-0.25, xanchor="center", x=0.5, title_text="Direction"),
     )
     return fig
 
