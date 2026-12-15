@@ -78,7 +78,6 @@ def _build_mlops_governance_section() -> str:
     except Exception as exc:
         lines.append(f"- MLOps governance summary unavailable: {exc}")
 
-    lines.append(_build_mlops_governance_section())
     return "\n".join(lines)
 
 
