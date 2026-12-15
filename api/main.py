@@ -1125,12 +1125,21 @@ def api_get_audit_logs(limit: int = 50):
     return {"items": list_audit_events(limit=limit)}
 
 
+from pydantic import BaseModel as _AuditBaseModel
+
+
+class AuditLogCreateRequest(_AuditBaseModel):
+    action: str = "THRESHOLD_UPDATE"
+    target: str = "FLEET"
+    details: str = ""
+
+
 @app.post("/api/audit/logs")
-def api_create_audit_log(payload: Dict[str, Any], auth: Dict[str, str] = Depends(require_engineer_role)):
+def api_create_audit_log(payload: AuditLogCreateRequest, auth: Dict[str, str] = Depends(require_engineer_role)):
     return record_audit_event(
         actor=auth["actor"],
         role=auth["role"],
-        action=payload.get("action", "THRESHOLD_UPDATE"),
-        target=payload.get("target", "FLEET"),
-        details=payload.get("details", ""),
+        action=payload.action,
+        target=payload.target,
+        details=payload.details,
     )
