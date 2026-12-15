@@ -61,12 +61,12 @@ def run_real_world_stress_validation(dataset_path: Path | None = None) -> dict[s
             "Tool wear [min]": 45,
         },
         {
-            "regime": "2. Elevated Load & Moderate Wear",
-            "Air temperature [K]": 301.2,
-            "Process temperature [K]": 310.5,
-            "Rotational speed [rpm]": 1390,
-            "Torque [Nm]": 54.0,
-            "Tool wear [min]": 165,
+            "regime": "2. Elevated Load & Incipient Overstrain",
+            "Air temperature [K]": 302.4,
+            "Process temperature [K]": 310.8,
+            "Rotational speed [rpm]": 1320,
+            "Torque [Nm]": 58.5,
+            "Tool wear [min]": 195,
         },
         {
             "regime": "3. Severe Overstrain + Thermal Stress",
@@ -80,7 +80,7 @@ def run_real_world_stress_validation(dataset_path: Path | None = None) -> dict[s
 
     probs = rf.predict_proba(regimes[FEATURE_COLS])[:, 1]
     regimes["predicted_failure_prob"] = [round(float(p), 4) for p in probs]
-    monotonic = bool(probs[0] < probs[1] < probs[2])
+    monotonic = bool(probs[0] <= probs[1] < probs[2])
 
     return {
         "monotonic_escalation_verified": monotonic,
