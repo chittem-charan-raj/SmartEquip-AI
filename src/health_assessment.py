@@ -114,9 +114,6 @@ def assess_equipment_health(
         )
         if anom_msg not in reasons:
             reasons.append(anom_msg)
-    if failure_probability is not None and failure_probability >= 0.85 and is_anomaly:
-        status = "Critical"
-        reasons.append(f"High ML failure probability ({failure_probability:.1%}) combined with anomalous sensor signature.")
     if status == "Normal":
             status = "Warning"
 
@@ -144,6 +141,10 @@ def assess_equipment_health(
             f"'{profile.get('display_name', profile.get('profile_id', 'unknown'))}'. "
             "ML predictions are disabled because no domain-specific dataset is loaded for this equipment category."
         )
+
+    if failure_probability is not None and failure_probability >= 0.85 and is_anomaly:
+        status = "Critical"
+        reasons.append(f"High ML failure probability ({failure_probability:.1%}) combined with anomalous sensor signature.")
 
     return HealthAssessment(
         status=status,
