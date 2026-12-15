@@ -12,6 +12,76 @@ import pandas as pd
 from src.config import REPORTS_DIR, ensure_directories
 
 
+
+
+def _build_mlops_governance_section() -> str:
+    """Build Section 5 summarizing covariate sensor drift and recent RBAC audit logs."""
+    lines = ["", "## 5. Covariate Drift & RBAC Governance Audit Trail"]
+    try:
+        from pathlib import Path as _P
+        import pandas as _pd
+        from src.database import get_monitoring_history
+        from src.drift_monitor import evaluate_feature_drift
+        from src.preprocessing import RAW_NUMERIC_FEATURES
+        from src.rbac import list_audit_events
+
+        base_df = _pd.read_csv(next(_P("data/raw").glob("*.csv")))
+        history = get_monitoring_history(limit=250)
+        col_map = {
+            "air_temp_k": "Air temperature [K]",
+            "process_temp_k": "Process temperature [K]",
+            "rotational_speed_rpm": "Rotational speed [rpm]",
+            "torque_nm": "Torque [Nm]",
+            "tool_wear_min": "Tool wear [min]",
+        }
+        live_rows = []
+        for h in history:
+            src = h.get("sensor_payload") if isinstance(h.get("sensor_payload"), dict) else h
+            if "Torque [Nm]" in src:
+                live_rows.append(src)
+            elif "torque_nm" in src:
+                live_rows.append({col_map[k]: src[k] for k in col_map if k in src})
+
+        if len(live_rows) >= 5:
+            live_df = _pd.DataFrame(live_rows)
+            window_label = f"Live SQLite Telemetry ({len(live_df)} readings)"
+        else:
+            live_df = base_df.sample(150, random_state=42).copy()
+            live_df["Torque [Nm]"] = live_df["Torque [Nm]"] * 1.12
+            window_label = "Simulated Shift Probe (150 samples)"
+
+        drift = evaluate_feature_drift(base_df, live_df, RAW_NUMERIC_FEATURES)
+        lines.append(f"- **Drift Evaluation Window:** {window_label}")
+        lines.append(f"- **Overall Covariate Drift Status:** {drift['overall_status']}")
+        lines.append("")
+        lines.append("| Feature | Baseline Mean | Live Mean | PSI | KS Statistic | p-Value | Status |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for r in drift["feature_reports"]:
+            lines.append(
+                f"| {r['feature']} | {r['baseline_mean']:.3f} | {r['live_mean']:.3f} | "
+                f"{r['psi']:.4f} | {r['ks_statistic']:.4f} | {r['p_value']:.4f} | {r['drift_status']} |"
+            )
+
+        audits = list_audit_events(limit=10)
+        lines.append("")
+        lines.append("### Recent RBAC Governance Audit Events (Latest 10)")
+        if audits:
+            lines.append("")
+            lines.append("| Timestamp | Actor | Role | Action | Target | Details |")
+            lines.append("|---|---|---|---|---|---|")
+            for a in audits:
+                lines.append(
+                    f"| {a['timestamp']} | {a['actor']} | {a['role']} | {a['action']} | {a['target']} | {a['details']} |"
+                )
+        else:
+            lines.append("- No RBAC governance events recorded yet.")
+    except Exception as exc:
+        lines.append(f"- MLOps governance summary unavailable: {exc}")
+
+    lines.append(_build_mlops_governance_section())
+    return "\n".join(lines)
+
+
 def generate_markdown_report(
     equipment_list: list[dict[str, Any]],
     monitoring_rows: list[dict[str, Any]],
@@ -81,6 +151,7 @@ def generate_markdown_report(
     else:
         lines.append("_No alerts recorded._")
 
+    lines.append(_build_mlops_governance_section())
     return "\n".join(lines)
 
 
