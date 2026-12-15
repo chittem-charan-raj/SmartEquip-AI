@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
+import inspect
 import sys
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -19,6 +22,17 @@ from src.model_retrainer import retrain_candidate_classifier
 from src.rbac import can_perform_action
 from src.real_world_validation import run_real_world_stress_validation
 from src.rul_model import estimate_remaining_useful_life
+
+
+def _to_dict(obj: Any) -> dict[str, Any]:
+    if isinstance(obj, dict):
+        return obj
+    if dataclasses.is_dataclass(obj):
+        return dataclasses.asdict(obj)
+    if hasattr(obj, "__dict__"):
+        return vars(obj)
+    return {"value": obj}
+
 
 st.title("Remaining Useful Life (RUL) & MLOps Governance")
 st.caption("Prognostic RUL horizon forecasting, cost/ROI optimization, covariate sensor drift monitoring (PSI & KS-test), closed-loop retraining, and RBAC audit trails.")
@@ -55,33 +69,37 @@ with tab_rul:
     proc_temp = c5.number_input("Process temperature [K]", min_value=290.0, max_value=340.0, value=310.0, step=0.1)
     fail_prob = c6.slider("Model Failure Probability", min_value=0.0, max_value=1.0, value=0.18, step=0.01)
 
-    import inspect as _insp
-    _sensor_payload = {
+    sensor_payload = {
         "Tool wear [min]": float(tool_wear),
         "Torque [Nm]": float(torque),
         "Rotational speed [rpm]": float(rpm),
         "Air temperature [K]": float(air_temp),
         "Process temperature [K]": float(proc_temp),
     }
-    _rul_params = _insp.signature(estimate_remaining_useful_life).parameters
-    _rul_kwargs = {}
-    for _k in _rul_params:
-        if "prob" in _k:
-            _rul_kwargs[_k] = float(fail_prob)
-        elif "sensor" in _k or "reading" in _k or "feature" in _k:
-            _rul_kwargs[_k] = _sensor_payload
-        elif "type" in _k or "profile" in _k or "equip" in _k:
-            _rul_kwargs[_k] = profile
-        elif "wear" in _k:
-            _rul_kwargs[_k] = float(tool_wear)
-    res = estimate_remaining_useful_life(**_rul_kwargs) if _rul_kwargs else estimate_remaining_useful_life(float(fail_prob), _sensor_payload)
-    if not isinstance(res, dict):
-        res = {"estimated_rul_hours": float(res), "health_index_pct": round((1 - float(fail_prob)) * 100, 1), "maintenance_window": "Routine Cycle"}
+
+    rul_params = inspect.signature(estimate_remaining_useful_life).parameters
+    rul_kwargs: dict[str, Any] = {}
+    for k in rul_params:
+        if "prob" in k:
+            rul_kwargs[k] = float(fail_prob)
+        elif "sensor" in k or "reading" in k or "feature" in k:
+            rul_kwargs[k] = sensor_payload
+        elif "type" in k or "profile" in k or "equip" in k:
+            rul_kwargs[k] = profile
+        elif "wear" in k:
+            rul_kwargs[k] = float(tool_wear)
+
+    raw_res = estimate_remaining_useful_life(**rul_kwargs) if rul_kwargs else estimate_remaining_useful_life(float(fail_prob), sensor_payload)
+    res_dict = _to_dict(raw_res)
+
+    est_rul = float(res_dict.get("estimated_rul_hours", res_dict.get("rul_hours", 48.0)))
+    health_idx = float(res_dict.get("health_index_pct", res_dict.get("health_index", round((1.0 - float(fail_prob)) * 100.0, 1))))
+    maint_win = str(res_dict.get("maintenance_window", res_dict.get("recommended_window", "Routine Cycle (> 48 hrs)")))
 
     k1, k2, k3 = st.columns(3)
-    k1.metric("Estimated RUL", f"{res['estimated_rul_hours']:.1f} hrs")
-    k2.metric("Health Index", f"{res['health_index_pct']:.1f}%")
-    k3.metric("Maintenance Window", str(res["maintenance_window"]))
+    k1.metric("Estimated RUL", f"{est_rul:.1f} hrs")
+    k2.metric("Health Index", f"{health_idx:.1f}%")
+    k3.metric("Maintenance Window", maint_win)
 
     st.divider()
     st.subheader("Maintenance Cost & Downtime ROI Simulator")
@@ -98,7 +116,7 @@ with tab_rul:
     m2.metric("Net Preventive Savings", f"₹{net_savings:,.0f}", delta=f"{roi_multiple}x cost avoidance")
     m3.metric(
         "Recommended Action",
-        "Schedule Window Now" if float(fail_prob) >= 0.35 or res["estimated_rul_hours"] < 24 else "Continue Monitoring",
+        "Schedule Window Now" if float(fail_prob) >= 0.35 or est_rul < 24.0 else "Continue Monitoring",
     )
 
 with tab_drift:
@@ -124,15 +142,17 @@ with tab_drift:
         eval_df["Torque [Nm]"] = eval_df["Torque [Nm]"] * 1.08
         st.info(f"Evaluation Window: Simulated Shift Probe ({len(eval_df)} samples — run Live Monitoring steps to switch to live telemetry)")
 
-    import inspect as _insp2
-    _d_params = list(_insp2.signature(evaluate_feature_drift).parameters.keys())
-    if len(_d_params) >= 3:
-        drift_report = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols], feature_cols)
+    d_params = list(inspect.signature(evaluate_feature_drift).parameters.keys())
+    if len(d_params) >= 3:
+        raw_drift = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols], feature_cols)
     else:
-        drift_report = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols])
-    st.metric("Overall Drift Status", drift_report.get("overall_status", "Monitored"))
-    if "features" in drift_report:
-        st.dataframe(pd.DataFrame(drift_report["features"]), width="stretch")
+        raw_drift = evaluate_feature_drift(base_df[feature_cols], eval_df[feature_cols])
+
+    drift_dict = _to_dict(raw_drift)
+    st.metric("Overall Drift Status", str(drift_dict.get("overall_status", drift_dict.get("status", "Monitored"))))
+    drift_rows = drift_dict.get("features", drift_dict.get("feature_results", []))
+    if drift_rows:
+        st.dataframe(pd.DataFrame([_to_dict(r) for r in drift_rows]), width="stretch")
 
     st.divider()
     st.subheader("Closed-Loop Drift Remediation & Candidate Retraining")
@@ -143,18 +163,19 @@ with tab_drift:
             st.error(f"Access Denied: Role '{role}' cannot trigger model retraining or promotion.")
         else:
             with st.spinner("Training & validating candidate Random Forest classifier..."):
-                report = retrain_candidate_classifier(base_df, eval_df, promote=promote_chk)
+                raw_report = retrain_candidate_classifier(base_df, eval_df, promote=promote_chk)
+                report = _to_dict(raw_report)
+                t_rows = report.get("training_rows", len(base_df))
+                v_f1 = report.get("validation_f1", "N/A")
+                v_auc = report.get("validation_roc_auc", "N/A")
                 log_audit_event(
                     actor=actor,
                     role=role,
                     action="MODEL_PROMOTION" if promote_chk else "MODEL_RETRAIN_EVAL",
                     target="rf_industrial_classifier",
-                    details=f"Rows={report['training_rows']}, Val_F1={report['validation_f1']}, Val_AUC={report['validation_roc_auc']}",
+                    details=f"Rows={t_rows}, Val_F1={v_f1}, Val_AUC={v_auc}",
                 )
-            st.success(
-                f"Candidate trained ({report['training_rows']} rows) | "
-                f"Validation F1: {report['validation_f1']} | ROC-AUC: {report['validation_roc_auc']}"
-            )
+            st.success(f"Candidate trained ({t_rows} rows) | Validation F1: {v_f1} | ROC-AUC: {v_auc}")
             st.json(report)
 
 with tab_rbac:
