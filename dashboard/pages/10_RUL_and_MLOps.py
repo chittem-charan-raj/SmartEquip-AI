@@ -26,6 +26,19 @@ tab_rul, tab_drift, tab_rbac = st.tabs([
 
 with tab_rul:
     st.subheader("Prognostic RUL & Maintenance Window Estimator")
+
+    st.divider()
+    st.subheader("Maintenance Cost & Downtime ROI Simulator")
+    r1, r2 = st.columns(2)
+    planned_cost = r1.number_input("Planned Maintenance Cost (?)", min_value=1000, max_value=500000, value=18000, step=1000)
+    unplanned_cost = r2.number_input("Unplanned Breakdown + Downtime Loss (?)", min_value=5000, max_value=2000000, value=145000, step=5000)
+    expected_unplanned_risk = round(float(fail_prob) * unplanned_cost, 2)
+    net_savings = round(max(expected_unplanned_risk - planned_cost, 0.0), 2)
+    roi_multiple = round(unplanned_cost / max(planned_cost, 1), 1)
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Expected Unplanned Risk Exposure", f"?{expected_unplanned_risk:,.0f}")
+    m2.metric("Net Preventive Savings", f"?{net_savings:,.0f}", delta=f"{roi_multiple}x cost avoidance")
+    m3.metric("Recommended Action", "Schedule Window Now" if float(fail_prob) >= 0.35 or res["estimated_rul_hours"] < 24 else "Continue Monitoring")
     profile = st.selectbox(
         "Equipment Profile",
         ["industrial_machines", "bearing_systems", "hydraulic_systems"],
