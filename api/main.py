@@ -1077,3 +1077,60 @@ def export_report(
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="smartequip_report.md"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Production MLOps, Remaining Useful Life (RUL), and RBAC Audit Endpoints
+# ---------------------------------------------------------------------------
+from dataclasses import asdict
+from fastapi import Depends
+from src.rul_model import estimate_remaining_useful_life
+from src.drift_monitor import evaluate_feature_drift
+from src.rbac import list_audit_events, record_audit_event, require_engineer_role
+
+
+@app.post("/api/rul/estimate")
+def api_estimate_rul(payload: Dict[str, Any]):
+    profile = payload.get("equipment_profile", "industrial_machines")
+    features = payload.get("features", {})
+    prob = float(payload.get("failure_probability", 0.25))
+    est = estimate_remaining_useful_life(profile, features, prob)
+    return asdict(est)
+
+
+@app.get("/api/mlops/drift/{equipment_profile}")
+def api_check_drift(equipment_profile: str):
+    if equipment_profile == "bearing_systems":
+        from src.bearing_model import BEARING_RAW_FEATURES, generate_bearing_dataset
+        base_df = generate_bearing_dataset()
+        cols = BEARING_RAW_FEATURES
+    elif equipment_profile == "hydraulic_systems":
+        from src.hydraulic_model import HYDRAULIC_RAW_FEATURES, generate_hydraulic_dataset
+        base_df = generate_hydraulic_dataset()
+        cols = HYDRAULIC_RAW_FEATURES
+    else:
+        from src.data_loader import load_dataset
+        from src.preprocessing import RAW_NUMERIC_FEATURES
+        base_df = load_dataset()
+        cols = RAW_NUMERIC_FEATURES
+
+    history = list_monitoring_history(limit=250)
+    live_rows = [h["sensor_payload"] for h in history if h.get("sensor_payload")]
+    live_df = pd.DataFrame(live_rows) if live_rows else base_df.sample(min(120, len(base_df)), random_state=7)
+    return evaluate_feature_drift(base_df, live_df, cols)
+
+
+@app.get("/api/audit/logs")
+def api_get_audit_logs(limit: int = 50):
+    return {"items": list_audit_events(limit=limit)}
+
+
+@app.post("/api/audit/logs")
+def api_create_audit_log(payload: Dict[str, Any], auth: Dict[str, str] = Depends(require_engineer_role)):
+    return record_audit_event(
+        actor=auth["actor"],
+        role=auth["role"],
+        action=payload.get("action", "THRESHOLD_UPDATE"),
+        target=payload.get("target", "FLEET"),
+        details=payload.get("details", ""),
+    )
