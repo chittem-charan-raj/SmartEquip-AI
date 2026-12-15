@@ -79,7 +79,20 @@ with tab_drift:
     st.subheader("Covariate Shift Detection (Training Baseline vs Live SQLite Telemetry)")
     base_df = pd.read_csv(next(_Path("data/raw").glob("*.csv")))
     history = get_monitoring_history(limit=250)
-    live_rows = [h["sensor_payload"] for h in history if h.get("sensor_payload") and "Torque [Nm]" in h["sensor_payload"]]
+    col_map = {
+        "air_temp_k": "Air temperature [K]",
+        "process_temp_k": "Process temperature [K]",
+        "rotational_speed_rpm": "Rotational speed [rpm]",
+        "torque_nm": "Torque [Nm]",
+        "tool_wear_min": "Tool wear [min]",
+    }
+    live_rows = []
+    for h in history:
+        src = h.get("sensor_payload") if isinstance(h.get("sensor_payload"), dict) else h
+        if "Torque [Nm]" in src:
+            live_rows.append(src)
+        elif "torque_nm" in src:
+            live_rows.append({col_map[k]: src[k] for k in col_map if k in src})
     if len(live_rows) >= 5:
         live_df = pd.DataFrame(live_rows)
         source_lbl = f"Live SQLite Telemetry ({len(live_df)} readings)"
