@@ -41,7 +41,15 @@ pages = [
     st.Page("pages/7_Historical_Analytics.py", title="Historical Analytics", icon="📈"),
     st.Page("pages/8_Alerts_and_Notifications.py", title="Alerts & Notifications", icon="🚨"),
     st.Page("pages/9_Reports.py", title="Reports", icon="📄"),
+        st.Page("pages/10_RUL_and_MLOps.py", title="RUL & MLOps", icon=":material/engineering:"),
 ]
 
 navigation = st.navigation(pages)
 navigation.run()
+
+
+with st.sidebar:
+    st.divider()
+    st.caption("Governance & RBAC Session")
+    st.selectbox("Active RBAC Role", ["Reliability Engineer", "Operator", "Admin"], key="rbac_role")
+    st.text_input("Operator / Engineer ID", value="charan", key="rbac_actor")
