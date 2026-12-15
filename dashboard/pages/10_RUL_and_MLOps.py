@@ -6,7 +6,7 @@ import streamlit as st
 from dashboard.components.theme import load_model_metadata, render_page_header  # noqa: E402
 from src.data_loader import load_csv
 from src.preprocessing import NUMERIC_SENSOR_COLUMNS
-from src.database import list_monitoring_history
+from src.database import get_monitoring_history
 from src.drift_monitor import evaluate_feature_drift
 from src.rbac import list_audit_events, record_audit_event
 from src.rul_model import estimate_remaining_useful_life
@@ -78,7 +78,7 @@ with tab_rul:
 with tab_drift:
     st.subheader("Covariate Shift Detection (Training Baseline vs Live SQLite Telemetry)")
     base_df = load_csv()
-    history = list_monitoring_history(limit=250)
+    history = get_monitoring_history(limit=250)
     live_rows = [h["sensor_payload"] for h in history if h.get("sensor_payload") and "Torque [Nm]" in h["sensor_payload"]]
     if len(live_rows) >= 5:
         live_df = pd.DataFrame(live_rows)
