@@ -25,3 +25,8 @@ __pycache__/
 
 data/raw/hydraulic/
 data/raw/bearing/
+database/*.db
+database/*.db-wal
+database/*.db-shm
+models/provenance_manifest.json
+reports/
