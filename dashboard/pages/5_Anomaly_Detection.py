@@ -155,6 +155,12 @@ with tab_batch:
                 st.success(f"Persisted {len(top_anom)} anomaly record(s) to SQLite for {selected_eq['equipment_code']}.")
 
 with tab_single:
+        input_system_type = st.selectbox(
+            "Input System Type",
+            ["Industrial Machine", "Bearing System", "Hydraulic System"],
+            key="input_system_type",
+        )
+        st.caption(f"Active Input System Type: **{input_system_type}** (scored with AI4I 5-sensor Isolation Forest model)")
     with st.form("single_anomaly_form"):
         s1, s2, s3 = st.columns(3)
         with s1:
@@ -166,12 +172,6 @@ with tab_single:
         with s3:
             torque = st.number_input("Torque [Nm]", 0.0, 90.0, 40.0, 0.5)
             wear = st.number_input("Tool wear [min]", 0.0, 260.0, 100.0, 1.0)
-        input_system_type = st.selectbox(
-            "Input System Type",
-            ["Industrial Machine", "Bearing System", "Hydraulic System"],
-            key="input_system_type",
-        )
-        st.caption(f"Selected Input System Type: **{input_system_type}**")
         submit_single = st.form_submit_button("Evaluate Operating Pattern", type="primary")
 
     if submit_single:
