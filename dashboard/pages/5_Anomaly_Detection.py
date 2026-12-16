@@ -200,11 +200,11 @@ with tab_single:
         res = score_anomalies(iso_model, X_mat).iloc[0]
         if res["is_anomaly"]:
             st.warning(
-                f"**Anomalous Pattern Detected ({active_system_type})** ? Decision score: `{res['decision_score']:.4f}`, "
+                f"**Anomalous Pattern Detected ({active_system_type})** — Decision score: `{res['decision_score']:.4f}`, "
                 f"Relative Anomaly Index: `{res['anomaly_index']:.4f}`."
             )
         else:
             st.success(
-                f"**Normal Operating Pattern ({active_system_type})** ? Decision score: `{res['decision_score']:.4f}`, "
+                f"**Normal Operating Pattern ({active_system_type})** — Decision score: `{res['decision_score']:.4f}`, "
                 f"Relative Anomaly Index: `{res['anomaly_index']:.4f}`."
             )
