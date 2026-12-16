@@ -166,7 +166,7 @@ with tab_single:
         with s3:
             torque = st.number_input("Torque [Nm]", 0.0, 90.0, 40.0, 0.5)
             wear = st.number_input("Tool wear [min]", 0.0, 260.0, 100.0, 1.0)
-        submit_single = st.form_submit_button("Evaluate Operating Pattern", type="primary")
+        submit_single = st.form_submit_button(block + '"Evaluate Operating Pattern"', type="primary")
 
     if submit_single:
         single_df = pd.DataFrame(
