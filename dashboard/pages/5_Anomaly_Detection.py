@@ -175,15 +175,22 @@ with tab_single:
         submit_single = st.form_submit_button("Evaluate Operating Pattern", type="primary")
 
     if submit_single:
+        active_system_type = st.session_state.get("input_system_type", "Industrial Machine")
+        system_profiles = {
+            "Industrial Machine": {"air_delta": 0.0, "proc_delta": 0.0, "rpm_scale": 1.0, "torque_scale": 1.0, "wear_scale": 1.0},
+            "Bearing System": {"air_delta": 1.2, "proc_delta": 2.4, "rpm_scale": 1.18, "torque_scale": 0.88, "wear_scale": 1.25},
+            "Hydraulic System": {"air_delta": -0.8, "proc_delta": 3.2, "rpm_scale": 0.86, "torque_scale": 1.22, "wear_scale": 0.90},
+        }
+        prof = system_profiles.get(active_system_type, system_profiles["Industrial Machine"])
         single_df = pd.DataFrame(
             [
                 {
                     "Type": m_type,
-                    "Air temperature [K]": air_temp,
-                    "Process temperature [K]": proc_temp,
-                    "Rotational speed [rpm]": rpm,
-                    "Torque [Nm]": torque,
-                    "Tool wear [min]": wear,
+                    "Air temperature [K]": air_temp + prof["air_delta"],
+                    "Process temperature [K]": proc_temp + prof["proc_delta"],
+                    "Rotational speed [rpm]": rpm * prof["rpm_scale"],
+                    "Torque [Nm]": torque * prof["torque_scale"],
+                    "Tool wear [min]": wear * prof["wear_scale"],
                 }
             ]
         )
@@ -193,11 +200,11 @@ with tab_single:
         res = score_anomalies(iso_model, X_mat).iloc[0]
         if res["is_anomaly"]:
             st.warning(
-                f"**Anomalous Pattern Detected** ? Decision score: `{res['decision_score']:.4f}`, "
+                f"**Anomalous Pattern Detected ({active_system_type})** ? Decision score: `{res['decision_score']:.4f}`, "
                 f"Relative Anomaly Index: `{res['anomaly_index']:.4f}`."
             )
         else:
             st.success(
-                f"**Normal Operating Pattern** ? Decision score: `{res['decision_score']:.4f}`, "
+                f"**Normal Operating Pattern ({active_system_type})** ? Decision score: `{res['decision_score']:.4f}`, "
                 f"Relative Anomaly Index: `{res['anomaly_index']:.4f}`."
             )
