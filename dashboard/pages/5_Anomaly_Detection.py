@@ -155,12 +155,12 @@ with tab_batch:
                 st.success(f"Persisted {len(top_anom)} anomaly record(s) to SQLite for {selected_eq['equipment_code']}.")
 
 with tab_single:
-        input_system_type = st.selectbox(
-            "Input System Type",
-            ["Industrial Machine", "Bearing System", "Hydraulic System"],
-            key="input_system_type",
-        )
-        st.caption(f"Active Input System Type: **{input_system_type}** (scored with AI4I 5-sensor Isolation Forest model)")
+    input_system_type = st.selectbox(
+        "Input System Type",
+        ["Industrial Machine", "Bearing System", "Hydraulic System"],
+        key="input_system_type",
+    )
+    st.caption(f"Active Input System Type: **{input_system_type}** (scored with AI4I 5-sensor Isolation Forest model)")
     with st.form("single_anomaly_form"):
         s1, s2, s3 = st.columns(3)
         with s1:
@@ -193,11 +193,11 @@ with tab_single:
         res = score_anomalies(iso_model, X_mat).iloc[0]
         if res["is_anomaly"]:
             st.warning(
-                f"**Anomalous Pattern Detected** — Decision score: `{res['decision_score']:.4f}`, "
+                f"**Anomalous Pattern Detected** ? Decision score: `{res['decision_score']:.4f}`, "
                 f"Relative Anomaly Index: `{res['anomaly_index']:.4f}`."
             )
         else:
             st.success(
-                f"**Normal Operating Pattern** — Decision score: `{res['decision_score']:.4f}`, "
+                f"**Normal Operating Pattern** ? Decision score: `{res['decision_score']:.4f}`, "
                 f"Relative Anomaly Index: `{res['anomaly_index']:.4f}`."
             )
